@@ -11,8 +11,12 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main():
-    df = load_processed_data(PROCESSED_DIR / "player_gameweeks.csv")
-    print(df["season"])
+    df = load_processed_data(PROCESSED_DIR / "player_stats.csv")
+    df = df.sort_values(
+        ["player_id", "season_start", "gameweek"]
+    ).reset_index(drop=True)
+
+    print(df.head())
 
 
 if __name__ == "__main__":

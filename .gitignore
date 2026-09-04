@@ -1,5 +1,7 @@
 # Data
 data/raw/
+data/processed/
+data/reference/
 
 # Python
 __pycache__/
