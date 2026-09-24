@@ -9,12 +9,14 @@ TARGET_DIRECT_POINTS = "total_points"
 def get_baseline_features():
     return [
         "was_home",
-        "rolling_minutes_3",
-        "rolling_minutes_5",
-        "rolling_xG_3",
-        "rolling_xG_5",
-        "rolling_xA_3",
-        "rolling_xA_5",
-        "rolling_points_3",
-        "rolling_points_5"
+        "rolling_fixture_count_3",
+        "rolling_fixture_count_5",
+        "rolling_minutes_per_fixture_3",
+        "rolling_minutes_per_fixture_5",
+        "rolling_xG_per90_3",
+        "rolling_xG_per90_5",
+        "rolling_xA_per90_3",
+        "rolling_xA_per90_5",
+        "rolling_points_per_fixture_3",
+        "rolling_points_per_fixture_5",
     ]

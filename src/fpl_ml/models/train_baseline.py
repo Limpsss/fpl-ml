@@ -40,7 +40,7 @@ def load_and_split_data(
 
 def evaluate_baseline_models(X_train, y_train, X_test, y_test):
     # Heuristic baseline model
-    heuristic_preds = X_test["rolling_points_5"]
+    heuristic_preds = X_test["rolling_points_per_fixture_5"]
     heuristic_mse = mean_squared_error(y_test, heuristic_preds)
     print(f"Heuristic baseline (5-GW Avg) MSE: {heuristic_mse:.4f}")
 
