@@ -77,6 +77,35 @@ def _regression_metrics(y_true: pd.Series, predictions: np.ndarray) -> dict[str,
     }
 
 
+def train_minutes_model(train_df: pd.DataFrame, test_df: pd.DataFrame):
+        feature_cols = get_playing_time_features()
+        
+        X_train = train_df[feature_cols]
+        y_train = train_df["minutes"]
+
+        X_test = test_df[feature_cols]
+        y_test = test_df["minutes"]
+
+        models: dict[str, object] = {}
+
+        baseline = X_test["rolling_minutes_per_fixture_5"]
+        baseline_metrics = _regression_metrics(y_test, baseline)
+        print(f"\nMinutes Baseline (rolling minutes 5)\n{baseline_metrics}")
+
+        
+
+        forest_model = RandomForestRegressor(
+            n_estimators=300,
+            random_state=42,
+            max_depth=10,
+            n_jobs=-1,
+        )
+        forest_model.fit(X_train, y_train)
+        forest_preds = forest_model.predict(X_test)
+        
+
+
+
 def main() -> None:
     """Run both playing-time models on one shared chronological split."""
     train_df, test_df = load_and_split_data(
@@ -84,6 +113,7 @@ def main() -> None:
     )
     print(f"Playing-time rows: train={len(train_df)}, test={len(test_df)}")
 
+    train_minutes_model(train_df, test_df)
     return
 
 if __name__ == "__main__":
