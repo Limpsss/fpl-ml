@@ -7,6 +7,23 @@ def load_processed_data(path: Path) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
+def drop_unrelevant_features(df: pd.DataFrame) -> pd.DataFrame:
+    features_to_drop = [
+        'mng_clean_sheets', 'mng_draw', 'mng_goals_scored', 'mng_loss', 'mng_underdog_draw', 'mng_underdog_win', 'mng_win',
+        'transfers_balance', 'transfers_in', 'transfers_out', 'value', "xP",
+        'kickoff_time', 'kickoff_time_formatted'
+    ]
+    df = df.drop(columns=features_to_drop)
+    return df
+
+
+def add_features(df: pd.DataFrame) -> pd.DataFrame:
+    # Apearance = 1 or 0
+    df["appearance"] = (df["minutes"] > 0).astype(int)
+
+    return df
+
+
 def aggregate_player_gameweeks(df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate fixture outcomes into one historical row per player-gameweek."""
     group_columns = ["stable_player_id", "season", "gameweek"]
@@ -16,6 +33,7 @@ def aggregate_player_gameweeks(df: pd.DataFrame) -> pd.DataFrame:
         "expected_assists",
         "total_points",
         "minutes",
+        "appearance"
     ]
     missing_columns = sorted(set(required_columns) - set(df.columns))
     if missing_columns:
@@ -33,6 +51,7 @@ def aggregate_player_gameweeks(df: pd.DataFrame) -> pd.DataFrame:
             gameweek_xA=("expected_assists", "sum"),
             gameweek_points=("total_points", "sum"),
             gameweek_minutes=("minutes", "sum"),
+            gameweek_appearances=("appearance", "sum")
         )
         .sort_values(["stable_player_id", "season_start", "gameweek"])
         .reset_index(drop=True)
@@ -79,6 +98,7 @@ def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
         minutes = rolling_sum("gameweek_minutes", window)
         xg = rolling_sum("gameweek_xG", window)
         xa = rolling_sum("gameweek_xA", window)
+        appearances = rolling_sum("gameweek_appearances", window)
 
         player_gameweeks[f"rolling_fixture_count_{window}"] = fixture_count
         player_gameweeks[f"rolling_points_per_fixture_{window}"] = (
@@ -86,6 +106,9 @@ def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
         )
         player_gameweeks[f"rolling_minutes_per_fixture_{window}"] = (
             minutes / fixture_count.where(fixture_count > 0)
+        )
+        player_gameweeks[f"rolling_appearances_per_fixture_{window}"] = (
+            appearances / fixture_count.where(fixture_count > 0)
         )
         player_gameweeks[f"rolling_xG_per90_{window}"] = (
             90 * xg / minutes.where(minutes > 0)
@@ -115,8 +138,10 @@ def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def main():
+def features_main():
     df = load_processed_data(PROCESSED_DIR / "player_data.csv")
+    df = drop_unrelevant_features(df)
+    df = add_features(df)
     df = add_rolling_features(df)
 
     output_path = FEATURES_DIR / "features_master.csv"
@@ -127,4 +152,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    features_main()

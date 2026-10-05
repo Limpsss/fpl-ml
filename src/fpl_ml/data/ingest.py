@@ -36,7 +36,7 @@ def _fetch_raw_gameweek_data(season: str, gameweek: int) -> pd.DataFrame | None:
         return None
 
     try:
-        gw_df = pd.read_csv(url)
+        gw_df = pd.read_csv(url, encoding="latin-1")
     except Exception as e:
         print(f"Skipping GW{gameweek} for {season} (Data unavailable or error: {e})")
         return None
@@ -102,10 +102,10 @@ def fetch_and_merge_season(season: str) -> pd.DataFrame | None:
     return merged_df
 
 
-def main():
+def ingest_main():
     for season in SEASONS:
         fetch_and_merge_season(season)
 
 
 if __name__ == "__main__":
-    main()
+    ingest_main()
