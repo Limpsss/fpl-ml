@@ -3,69 +3,15 @@ from pathlib import Path
 from fpl_ml.config import PROCESSED_DIR, FEATURES_DIR
 
 
+# xG/xA only exist from 2022-23; these rolling features stay NaN without that history.
+XG_ROLLING_PREFIXES = ("rolling_xG_", "rolling_xA_")
+
+
 def load_processed_data(path: Path) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
-def drop_unrelevant_features(df: pd.DataFrame) -> pd.DataFrame:
-    features_to_drop = [
-        'mng_clean_sheets', 'mng_draw', 'mng_goals_scored', 'mng_loss', 'mng_underdog_draw', 'mng_underdog_win', 'mng_win',
-        'transfers_balance', 'transfers_in', 'transfers_out', 'value', "xP",
-        'kickoff_time', 'kickoff_time_formatted'
-    ]
-    df = df.drop(columns=features_to_drop)
-    return df
 
-
-def add_features(df: pd.DataFrame) -> pd.DataFrame:
-    # Apearance = 1 or 0
-    df["appearance"] = (df["minutes"] > 0).astype(int)
-
-    return df
-
-
-def aggregate_player_gameweeks(df: pd.DataFrame) -> pd.DataFrame:
-    """Aggregate fixture outcomes into one historical row per player-gameweek."""
-    group_columns = ["stable_player_id", "season", "gameweek"]
-    required_columns = group_columns + [
-        "season_start",
-        "expected_goals",
-        "expected_assists",
-        "total_points",
-        "minutes",
-        "appearance"
-    ]
-    missing_columns = sorted(set(required_columns) - set(df.columns))
-    if missing_columns:
-        raise ValueError(
-            "Cannot build player-gameweek history; missing columns: "
-            f"{missing_columns}"
-        )
-
-    player_gameweeks = (
-        df.groupby(group_columns, as_index=False, sort=False)
-        .agg(
-            season_start=("season_start", "first"),
-            gameweek_fixture_count=("stable_player_id", "size"),
-            gameweek_xG=("expected_goals", "sum"),
-            gameweek_xA=("expected_assists", "sum"),
-            gameweek_points=("total_points", "sum"),
-            gameweek_minutes=("minutes", "sum"),
-            gameweek_appearances=("appearance", "sum")
-        )
-        .sort_values(["stable_player_id", "season_start", "gameweek"])
-        .reset_index(drop=True)
-    )
-
-    # print(
-    #     player_gameweeks.loc[
-    #         (player_gameweeks["season"] == "2025-26") &
-    #         (player_gameweeks["gameweek"] == 26) &
-    #         (player_gameweeks["stable_player_id"] == 224117)
-    #     ]
-    # )
-    # raise ValueError
-    return player_gameweeks
 
 
 def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -92,13 +38,18 @@ def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
 
     # Rates use the summed outcomes and exposures from the prior player-GWs.
     # This weights double gameweeks by their actual number of fixtures/minutes.
-    for window in [3, 5]:
+    for window in [1, 3, 5]:
         fixture_count = rolling_sum("gameweek_fixture_count", window)
         points = rolling_sum("gameweek_points", window)
         minutes = rolling_sum("gameweek_minutes", window)
         xg = rolling_sum("gameweek_xG", window)
         xa = rolling_sum("gameweek_xA", window)
         appearances = rolling_sum("gameweek_appearances", window)
+        starts = rolling_sum("gameweek_starts", window)
+        # Rolling sums skip NaN, so this is NaN only when no prior GW in the
+        # window has xG data.
+        xg_minutes = rolling_sum("gameweek_xG_minutes", window)
+        has_xg_history = xg_minutes.notna()
 
         player_gameweeks[f"rolling_fixture_count_{window}"] = fixture_count
         player_gameweeks[f"rolling_points_per_fixture_{window}"] = (
@@ -110,11 +61,18 @@ def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
         player_gameweeks[f"rolling_appearances_per_fixture_{window}"] = (
             appearances / fixture_count.where(fixture_count > 0)
         )
+        player_gameweeks[f"rolling_starts_per_fixture_{window}"] = (
+            starts / fixture_count.where(fixture_count > 0)
+        )
+        # Divide by minutes in xG-tracked fixtures only, so a window that spans
+        # 2021-22 -> 2022-23 is not diluted by untracked minutes. Zero tracked
+        # minutes gives 0 (like the other rates); no tracked history stays NaN.
+        tracked_minutes = xg_minutes.where(xg_minutes > 0)
         player_gameweeks[f"rolling_xG_per90_{window}"] = (
-            90 * xg / minutes.where(minutes > 0)
+            (90 * xg / tracked_minutes).fillna(0).where(has_xg_history)
         )
         player_gameweeks[f"rolling_xA_per90_{window}"] = (
-            90 * xa / minutes.where(minutes > 0)
+            (90 * xa / tracked_minutes).fillna(0).where(has_xg_history)
         )
 
     group_columns = ["stable_player_id", "season", "gameweek"]
@@ -133,7 +91,12 @@ def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
         validate="many_to_one",
         sort=False,
     )
-    df[rolling_columns] = df[rolling_columns].fillna(0)
+    # Missing history means 0 for the other rates; xG/xA keep NaN (see above).
+    fill_columns = [
+        column for column in rolling_columns
+        if not column.startswith(XG_ROLLING_PREFIXES)
+    ]
+    df[fill_columns] = df[fill_columns].fillna(0)
 
     return df
 
@@ -141,7 +104,10 @@ def add_rolling_features(df: pd.DataFrame) -> pd.DataFrame:
 def features_main():
     df = load_processed_data(PROCESSED_DIR / "player_data.csv")
     df = drop_unrelevant_features(df)
-    df = add_features(df)
+    df = mask_untracked_stats(df)
+    df = build_features(df)
+    raise ValueError
+    
     df = add_rolling_features(df)
 
     output_path = FEATURES_DIR / "features_master.csv"

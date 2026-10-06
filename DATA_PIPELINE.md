@@ -16,8 +16,9 @@ merged_gameweeks.csv: one player-fixture row, including zero-minute rows
         ↓
 preprocess.py: concatenate seasons and add season_start
         ↓
-features.py: aggregate history to player-gameweek, build lagged rates,
-             and join those rates back to fixture rows
+features.py: mask untracked 2022-23 stats, aggregate history to
+             player-gameweek, build lagged rates, and join those rates back
+             to fixture rows
         ↓
 features_master.csv: one row per player-fixture with pre-gameweek features
 ```
@@ -48,6 +49,18 @@ use that player's previous-season fixtures. This is valid historical
 information, though it may be less representative after a long break, transfer,
 or role change.
 
+## Untracked stats and the starts proxy
+
+FPL only records `expected_goals`, `expected_assists`,
+`expected_goal_involvements`, `expected_goals_conceded` and `starts` from
+2022-23 GW16 onwards. Earlier seasons hold NaN, but 2022-23 GW1–15 hold 0 for
+every player. `mask_untracked_stats()` sets those GW1–15 values to NaN so a
+placeholder zero is never read as "no xG" or "did not start".
+
+Because real `starts` is missing for most of the history, `add_features()`
+derives `starts_proxy = minutes >= 46` for every row. It matches FPL's `starts`
+on 98.6% of the rows where that column exists.
+
 ## Fixture and player-gameweek rows
 
 The source data contains one row per player per fixture, including rows where
@@ -66,10 +79,13 @@ It creates these intermediate values:
 | Intermediate column | Calculation |
 | --- | --- |
 | `gameweek_fixture_count` | Number of player-fixture rows in the GW |
-| `gameweek_xG` | Sum of fixture xG in the GW |
-| `gameweek_xA` | Sum of fixture xA in the GW |
+| `gameweek_xG` | Sum of fixture xG in the GW; NaN if xG was not recorded |
+| `gameweek_xA` | Sum of fixture xA in the GW; NaN if xA was not recorded |
+| `gameweek_xG_minutes` | Minutes in fixtures where xG was recorded; NaN if none |
 | `gameweek_points` | Sum of fixture points in the GW |
 | `gameweek_minutes` | Sum of fixture minutes in the GW |
+| `gameweek_appearances` | Fixtures in the GW with minutes > 0 |
+| `gameweek_starts` | Sum of `starts_proxy` in the GW |
 
 Summing outcomes combines a double GW into one historical player-GW record,
 while `gameweek_fixture_count` preserves the number of fixture opportunities.
@@ -92,13 +108,21 @@ For a window of *n* prior player-gameweeks, the current rates are:
 | `rolling_fixture_count_n` | Sum of `gameweek_fixture_count` | Records historical fixture exposure |
 | `rolling_points_per_fixture_n` | Sum of prior `gameweek_points` ÷ prior fixture count | Makes point history comparable across single and double GWs |
 | `rolling_minutes_per_fixture_n` | Sum of prior `gameweek_minutes` ÷ prior fixture count | Represents recent minutes per match, including zero-minute fixtures |
-| `rolling_xG_per90_n` | 90 × sum of prior `gameweek_xG` ÷ prior minutes | Normalizes attacking output for playing time |
-| `rolling_xA_per90_n` | 90 × sum of prior `gameweek_xA` ÷ prior minutes | Normalizes chance creation for playing time |
+| `rolling_appearances_per_fixture_n` | Sum of prior `gameweek_appearances` ÷ prior fixture count | Share of recent fixtures the player featured in |
+| `rolling_starts_per_fixture_n` | Sum of prior `gameweek_starts` ÷ prior fixture count | Share of recent fixtures the player started (proxy) |
+| `rolling_xG_per90_n` | 90 × sum of prior `gameweek_xG` ÷ prior xG-tracked minutes | Normalizes attacking output for playing time |
+| `rolling_xA_per90_n` | 90 × sum of prior `gameweek_xA` ÷ prior xG-tracked minutes | Normalizes chance creation for playing time |
 
 Here, `n` is 3 or 5. The windows use sums of both outcomes and exposure before
 dividing. Thus a past double GW contributes two fixtures (and its total
 minutes) to the rate rather than making a two-match total look like a
 single-match rate.
+
+The xG/xA rates only use gameweeks where xG was recorded: the rolling sums skip
+NaN, and the denominator is minutes from tracked fixtures, so a window that
+spans the start of tracking is not diluted by untracked minutes. When no
+gameweek in the window has xG data (every row before 2022-23 GW17), the
+feature is NaN rather than 0.
 
 The baseline model currently selects these rolling features, both window sizes,
 and `was_home`; the direct target remains fixture-level `total_points`.
@@ -112,7 +136,7 @@ and `was_home`; the direct target remains fixture-level `total_points`.
 - `min_periods=1` allows a rolling rate to use whatever prior history exists;
   early windows do not wait until they contain 3 or 5 records.
 - When a player has no prior fixture history, undefined rolling features are
-  filled with zero. In that case, zero means “no usable history yet,” not
+  filled with zero, except the xG/xA rates, which stay NaN (see above). In that case, zero means “no usable history yet,” not
   necessarily “the player's true rate is zero.” The rolling fixture-count
   feature helps distinguish no history from a player with prior fixtures but
   low output.

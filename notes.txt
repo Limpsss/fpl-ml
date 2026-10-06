@@ -1,0 +1,8 @@
+Notes from working with minutes model:
+    possible future work:
+    - scrape from understat (starts, xg, xa, etc.)
+    - transfers are a good feature but will need live updates from fpl api when predicting live gameweek
+    - 
+
+Other notes:
+    - when to copy df and when to just override? is there a standard?
