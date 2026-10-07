@@ -73,3 +73,39 @@ def build_player_gameweeks(df: pd.DataFrame) -> pd.DataFrame:
     )
 
     return player_gameweeks
+
+
+def lag(player_gw: pd.DataFrame, column: str) -> pd.Series:
+    return player_gw.groupby("stable_player_id", sort=False)[column].shift(1)
+
+
+def lag_within_season(player_gw: pd.DataFrame, column: str) -> pd.Series:
+    """Value from the player's previous player-GW in the same season (NaN in his first GW of each season)."""
+    player_season = [player_gw["stable_player_id"], player_gw["season_start"]]
+    return player_gw.groupby(player_season, sort=False)[column].shift(1)
+
+
+def lagged_rolling_sum(player_gw: pd.DataFrame, column: str, window: int) -> pd.Series:
+    """Sum over the player's previous `window` player-GWs, excluding the current GW."""
+    by_player = player_gw["stable_player_id"]
+    previous = player_gw.groupby(by_player, sort=False)[column].shift(1)
+    # groupby().rolling() returns rows grouped by player with a (player, row) index:
+    # drop the player level and restore the original row order
+    return (
+        previous.groupby(by_player, sort=False)
+        .rolling(window, min_periods=1).sum()
+        .reset_index(level=0, drop=True)
+        .reindex(player_gw.index)
+    )
+
+
+def lagged_season_sum(player_gw: pd.DataFrame, column: str) -> pd.Series:
+    """Player's total of `column` this season excluding the current GW.
+    """
+    player_season = [player_gw["stable_player_id"], player_gw["season_start"]]
+    through_this_gw = player_gw.groupby(player_season)[column].cumsum()
+    return through_this_gw.groupby(player_season).shift(1)
+
+
+def per_fixture(total: pd.Series, fixtures: pd.Series) -> pd.Series:
+    return total / fixtures.where(fixtures > 0)

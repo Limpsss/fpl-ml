@@ -19,5 +19,13 @@ dependencies = [
     "ipykernel",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# importlib mode lets test files in different folders share a name without __init__.py files
+addopts = "--import-mode=importlib"
