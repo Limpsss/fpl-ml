@@ -1,0 +1,70 @@
+{
+  "baseline_cv": {
+    "mae_mean": 13.342283937822224,
+    "rmse_mean": 25.79544504631887,
+    "rmse_per_fold": {
+      "2021": 28.388950861420877,
+      "2022": 25.463329092369815,
+      "2023": 24.4192969407028,
+      "2024": 24.910203290781993
+    },
+    "rmse_std": 1.7808247147667404
+  },
+  "baseline_test": {
+    "mae": 11.802804942254483,
+    "rmse": 24.089456088177545
+  },
+  "created_at": "2026-10-28T12:16:05.912190+00:00",
+  "cv": {
+    "mae_mean": 13.612625012873295,
+    "rmse_mean": 22.436595427572975,
+    "rmse_per_fold": {
+      "2021": 24.804367441766907,
+      "2022": 22.474827841931273,
+      "2023": 20.77900685663791,
+      "2024": 21.6881795699558
+    },
+    "rmse_std": 1.7239037284735532
+  },
+  "feature_cols": [
+    "rolling_fixture_count_3",
+    "rolling_fixture_count_5",
+    "rolling_minutes_per_fixture_3",
+    "rolling_minutes_per_fixture_5",
+    "rolling_appearances_per_fixture_3",
+    "rolling_appearances_per_fixture_5",
+    "minutes_last_gw",
+    "started_last_gw",
+    "minutes_per_fixture_10",
+    "season_minutes_per_fixture",
+    "red_last_gw",
+    "reds_last_3",
+    "yellow_ban",
+    "season_yellows",
+    "price",
+    "price_change",
+    "log_selected",
+    "net_transfers_pct",
+    "transfers_in_pct",
+    "transfers_out_pct"
+  ],
+  "model_name": "HistGradientBoostingRegressor",
+  "notes": "Random search, 40 trials (seed 42), full table in minutes_hgb_tuned_search.csv. Untuned reference {'max_iter': 500, 'learning_rate': 0.05, 'random_state': 42}: CV RMSE 22.446 \u00b1 1.698. Untuned reference on the test season: RMSE 20.466, MAE 11.824.",
+  "params": {
+    "early_stopping": false,
+    "l2_regularization": 9.093204020787821,
+    "learning_rate": 0.03368824084567454,
+    "max_features": 0.831261142176991,
+    "max_iter": 1225,
+    "max_leaf_nodes": 20,
+    "min_samples_leaf": 73,
+    "random_state": 42
+  },
+  "run_id": "minutes_hgb_tuned",
+  "target": "minutes",
+  "test": {
+    "mae": 11.814672281160666,
+    "rmse": 20.45841814893441
+  },
+  "test_season_start": 2025
+}
