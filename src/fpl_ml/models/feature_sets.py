@@ -21,18 +21,32 @@ def get_baseline_features() -> list:
         "rolling_points_per_fixture_5",
     ]
 
-# Model 2: Predicting minuts and appearance points
-def get_playing_time_features():
+# Model 2: Predicting minutes (chosen in notebooks/minutes_window_experiments.ipynb, section E)
+def get_playing_time_features() -> list:
     return [
-        "was_home",
-        "position_id",
+        # Rolling history
         "rolling_fixture_count_3",
         "rolling_fixture_count_5",
         "rolling_minutes_per_fixture_3",
         "rolling_minutes_per_fixture_5",
-        # Add these once you calculate them:
-        # "rolling_appearances_per_fixture_3",
-        # "rolling_appearances_per_fixture_5",
-        # "rolling_starts_per_fixture_3",
-        # "rolling_starts_per_fixture_5",
+        "rolling_appearances_per_fixture_3",
+        "rolling_appearances_per_fixture_5",
+        # Last GW
+        "minutes_last_gw",
+        "started_last_gw",
+        # Long history
+        "minutes_per_fixture_10",
+        "season_minutes_per_fixture",
+        # Discipline
+        "red_last_gw",
+        "reds_last_3",
+        "yellow_ban",
+        "season_yellows",
+        # Market
+        "price",
+        "price_change",
+        "log_selected",
+        "net_transfers_pct",
+        "transfers_in_pct",
+        "transfers_out_pct",
     ]
