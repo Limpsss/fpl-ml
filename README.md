@@ -54,12 +54,10 @@ jupyter lab
 
 The ingestion script downloads the seasons listed in
 `src/fpl_ml/config.py` from the public Fantasy Premier League data repository.
-Run the pipeline steps in order:
+Run all pipeline steps (download, preprocess, build features) with:
 
 ```bash
-python -m fpl_ml.data.ingest
-python -m fpl_ml.data.preprocess
-python -m fpl_ml.data.features
+python -m fpl_ml.scripts.generate_data
 ```
 
 The pipeline writes local data files to:
@@ -74,17 +72,21 @@ check your internet connection and retry; the script fetches remote data.
 
 ## Train and evaluate the current models
 
-After building `features_master.csv`, run the shared training entry point:
+After building `features_master.csv`:
 
 ```bash
+# Direct-points baseline
 python -m fpl_ml.models.train
+
+# Minutes model: tune on the 2021-2024 season folds, then score 2025 once
+python -m fpl_ml.models.train_playing_time tune --n-iter 40
+python -m fpl_ml.models.train_playing_time test
 ```
 
-It makes one chronological train/test split and uses it to evaluate the direct
-points baseline, minutes regressor, and appearance-points classifier. The
-default test season starts in 2025; change `test_season_start` in
-`src/fpl_ml/models/common/load_split_data.py` to use a different season. Model
-metrics are printed to the terminal; models are not saved to disk yet.
+Cross-validation uses one fold per season (`VALID_SEASONS` in
+`src/fpl_ml/models/common/cv.py`), each trained on all earlier seasons. The test
+season (2025) is kept out of CV. Results are saved as JSON in
+`reports/experiments/<model>/`; models are not saved to disk yet.
 
 ## Project layout
 
@@ -93,6 +95,7 @@ metrics are printed to the terminal; models are not saved to disk yet.
 - `notebooks/` — exploratory analysis and model experiments
 - `project_spec.md` — project goals, model decomposition, and roadmap
 - `DATA_PIPELINE.md` — details on feature construction and leakage prevention
+- `FEATURES.md` — feature catalog and the features each model uses
 
 Start with `notebooks/exploration.ipynb` to inspect the data, then use the
 modeling code and `project_spec.md` to guide the next prediction component.
