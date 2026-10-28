@@ -21,9 +21,11 @@ def get_baseline_features() -> list:
         "rolling_points_per_fixture_5",
     ]
 
-# Model 2: Predicting minutes (chosen in notebooks/minutes_window_experiments.ipynb, section E)
+# Model 2: Predicting minutes and appearance
 def get_playing_time_features() -> list:
     return [
+        # Player
+        "position_id",
         # Rolling history
         "rolling_fixture_count_3",
         "rolling_fixture_count_5",

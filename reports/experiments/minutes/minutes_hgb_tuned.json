@@ -14,19 +14,20 @@
     "mae": 11.802804942254483,
     "rmse": 24.089456088177545
   },
-  "created_at": "2026-10-28T12:16:05.912190+00:00",
+  "created_at": "2026-10-28T15:12:45.226114+00:00",
   "cv": {
-    "mae_mean": 13.612625012873295,
-    "rmse_mean": 22.436595427572975,
+    "mae_mean": 13.537133918919256,
+    "rmse_mean": 22.34657352842563,
     "rmse_per_fold": {
-      "2021": 24.804367441766907,
-      "2022": 22.474827841931273,
-      "2023": 20.77900685663791,
-      "2024": 21.6881795699558
+      "2021": 24.676266548784394,
+      "2022": 22.358474100846802,
+      "2023": 20.732569037811096,
+      "2024": 21.618984426260223
     },
-    "rmse_std": 1.7239037284735532
+    "rmse_std": 1.6893793327773798
   },
   "feature_cols": [
+    "position_id",
     "rolling_fixture_count_3",
     "rolling_fixture_count_5",
     "rolling_minutes_per_fixture_3",
@@ -49,7 +50,7 @@
     "transfers_out_pct"
   ],
   "model_name": "HistGradientBoostingRegressor",
-  "notes": "Random search, 40 trials (seed 42), full table in minutes_hgb_tuned_search.csv. Untuned reference {'max_iter': 500, 'learning_rate': 0.05, 'random_state': 42}: CV RMSE 22.446 \u00b1 1.698. Untuned reference on the test season: RMSE 20.466, MAE 11.824.",
+  "notes": "Random search, 40 trials (seed 42), full table in minutes_hgb_tuned_search.csv. Untuned reference {'max_iter': 500, 'learning_rate': 0.05, 'random_state': 42}: CV RMSE 22.369 \u00b1 1.696. Untuned reference on the test season: RMSE 20.375, MAE 11.756.",
   "params": {
     "early_stopping": false,
     "l2_regularization": 9.093204020787821,
@@ -63,8 +64,8 @@
   "run_id": "minutes_hgb_tuned",
   "target": "minutes",
   "test": {
-    "mae": 11.814672281160666,
-    "rmse": 20.45841814893441
+    "mae": 11.718731256743453,
+    "rmse": 20.353855644033935
   },
   "test_season_start": 2025
 }

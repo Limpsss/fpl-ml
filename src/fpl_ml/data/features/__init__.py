@@ -5,9 +5,20 @@ from fpl_ml.data.features.history import GROUP_COLUMNS, build_player_gameweeks
 from fpl_ml.data.features.playing_time import playing_time_features
 from fpl_ml.data.features.discipline import discipline_features
 from fpl_ml.data.features.market import market_features
+from fpl_ml.data.features.playing_time import playing_time_features
+from fpl_ml.data.features.attacking import attacking_features
+from fpl_ml.data.features.points import points_features
+
 
 # Each group takes the player-GW table and returns only its new columns, with the same index
-FEATURE_GROUPS = [playing_time_features, discipline_features, market_features]
+FEATURE_GROUPS = [
+    playing_time_features, 
+    discipline_features, 
+    market_features, 
+    playing_time_features, 
+    attacking_features,
+    points_features
+]
 
 
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
