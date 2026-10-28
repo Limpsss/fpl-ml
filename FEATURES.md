@@ -20,14 +20,15 @@ Terms used below:
 
 ## Feature catalog
 
-### Fixture columns
+### Raw columns
 
-Raw columns from `player_data.csv` that are known before kickoff.
+Columns from `player_data.csv` that are used as they are, without a feature
+group. All are known before kickoff.
 
-| Feature | Description | Missing value |
-| --- | --- | --- |
-| `was_home` | Home fixture | — |
-| `position_id` | FPL position: 1 GK, 2 DEF, 3 MID, 4 FWD | — |
+| Feature | About | Description | Missing value |
+| --- | --- | --- | --- |
+| `position_id` | player | FPL position: 1 GK, 2 DEF, 3 MID, 4 FWD | — |
+| `was_home` | fixture | Home fixture | — |
 
 ### Playing time — `playing_time.py`
 
@@ -81,20 +82,28 @@ red-carded player shows up one GW after the red card, not in the same GW.
 "Owners before them" is `selected − transfers_balance`, plus 1000 so
 low-owned players don't get huge ratios.
 
-### Not yet ported to the feature package
+### Attacking — `attacking.py`
 
-These were built by the old `features_old.py` and are documented in
-`DATA_PIPELINE.md`, but `build_features()` no longer produces them. The
-direct-points baseline (`get_baseline_features()`) still expects them.
+In progress: not yet in `FEATURE_GROUPS`. More attacking stats (goals,
+assists, shots, big chances) to be added.
 
-| Feature | Description |
-| --- | --- |
-| `rolling_points_per_fixture_{3,5}` | FPL points per fixture, last 3/5 player-GWs |
-| `rolling_xG_per90_{3,5}` | xG per 90, last 3/5 player-GWs (only minutes where xG was tracked) |
-| `rolling_xA_per90_{3,5}` | xA per 90, last 3/5 player-GWs |
+| Feature | Description | Crosses seasons | Missing value |
+| --- | --- | --- | --- |
+| `rolling_xG_per90_{3,5}` | xG per 90, last 3/5 player-GWs | yes | NaN (no xG-tracked GW in the window); 0 if tracked but no minutes |
+| `rolling_xA_per90_{3,5}` | xA per 90, last 3/5 player-GWs | yes | NaN (no xG-tracked GW in the window); 0 if tracked but no minutes |
 
-The player-GW table already has `gameweek_points`, `gameweek_xG`,
-`gameweek_xA` and `gameweek_xG_minutes`, so these only need a feature group.
+xG and xA are only recorded from 2022-23 GW16, so the rates divide by the
+minutes played in xG-tracked fixtures only. A window that spans the start of
+tracking is then not diluted by untracked minutes. Every row before 2022-23
+GW17 is NaN.
+
+### Points — `points.py`
+
+In progress: not yet in `FEATURE_GROUPS`.
+
+| Feature | Description | Crosses seasons | Missing value |
+| --- | --- | --- | --- |
+| `rolling_points_per_fixture_{3,5}` | FPL points per fixture, last 3/5 player-GWs | yes | 0 |
 
 ### Rejected
 
@@ -109,7 +118,9 @@ reason.
 | Streaks, EWM minutes | minutes | Redundant once last-GW and long-history features are in |
 | Raw transfer counts, share of the GW's transfers | minutes | Nothing on top of `transfers_in_pct` |
 | Kickoff weekday / hour / midweek | minutes | No consistent gain |
-| `rolling_starts_per_fixture_{3,5}` | minutes | No CV gain (still built for other models) |
+| `rolling_starts_per_fixture_{3,5}` | minutes, appearance | No CV gain (still built) |
+| Share of fixtures with 60+ minutes, last 3/5 | appearance | No CV gain; built only in the notebook |
+| Sub-appearance rate (appeared, didn't start), last 3/5 | appearance | No CV gain; built only in the notebook |
 
 ## Features per model
 
@@ -117,20 +128,22 @@ reason.
 
 Target: fixture `minutes`, including zeros.
 Status: features chosen in `notebooks/minutes_window_experiments.ipynb`
-(section E) and listed in `get_playing_time_features()` in
+(section E), plus `position_id`, which helped in all 4 folds when tested
+later (CV RMSE −0.09). Listed in `get_playing_time_features()` in
 `models/feature_sets.py`. Trained and tuned by `models/train_playing_time.py`.
 
 | Group | Features |
 | --- | --- |
+| Player | `position_id` |
 | Rolling history | `rolling_fixture_count_{3,5}`, `rolling_minutes_per_fixture_{3,5}`, `rolling_appearances_per_fixture_{3,5}` |
 | Last GW | `minutes_last_gw`, `started_last_gw` |
 | Long history | `minutes_per_fixture_10`, `season_minutes_per_fixture` |
 | Discipline | `red_last_gw`, `reds_last_3`, `yellow_ban`, `season_yellows` |
 | Market | `price`, `price_change`, `log_selected`, `net_transfers_pct`, `transfers_in_pct`, `transfers_out_pct` |
 
-CV RMSE on 2021–2024: HGB 22.43, random forest (depth 6) 22.84, rolling-3
-baseline 25.80. A 40-trial random search over the HGB hyperparameters found
-nothing better than the untuned setup (best 22.44 vs 22.45, fold std 1.7); see
+CV on 2021–2024: HGB RMSE 22.35 ± 1.69 (MAE 13.54), rolling-3 baseline 25.80.
+A 40-trial random search over the HGB hyperparameters found almost nothing
+over the untuned setup (22.35 vs 22.37); see
 `reports/experiments/minutes/minutes_hgb_tuned_search.csv`. The best trial is
 kept (`minutes_hgb_tuned.json`) because it has early stopping off, so it is
 fully determined by the season folds.
@@ -139,18 +152,34 @@ Test season 2025:
 
 | Model | RMSE | MAE |
 | --- | --- | --- |
-| HGB, tuned (kept) | 20.46 | 11.81 |
-| HGB, untuned reference | 20.47 | 11.82 |
+| HGB, tuned (kept) | 20.35 | 11.72 |
+| HGB, untuned reference | 20.38 | 11.76 |
 | Rolling-3 baseline | 24.09 | 11.80 |
 
-The model beats the baseline on RMSE but not on MAE. That is expected: it is
-trained on squared error, so it predicts the mean, which the expected-points
-calculation needs.
+The model is trained on squared error, so it predicts the mean, which the
+expected-points calculation needs. That is why it beats the baseline by much
+more on RMSE than on MAE.
 
 ### Starts / appearance points (classification)
 
-Target: appearance class from minutes (0, 1–59, 60+).
-Status: not started.
+Target: appearance class from minutes (0 → 0, 1–59 → 1, 60+ → 2), which
+equals the appearance points. Expected appearance points (xAP) =
+P(class 1) + 2 · P(class 2).
+Status: experiment in `notebooks/appearance_classifier_experiments.ipynb`; not
+yet in a training script.
+
+Features: the same 21 as the minutes model. Of the classifier-specific
+candidates only `position_id` helped (log loss −0.006, all 4 folds); it was
+then added to the minutes model too.
+
+| Model | CV log loss | CV xAP MAE | 2025 log loss | 2025 xAP MAE |
+| --- | --- | --- | --- | --- |
+| HGB, 21 features | 0.462 | 0.315 | 0.412 | 0.272 |
+| Baseline: rolling class shares, last 5 | 0.603 | 0.480 | 0.570 | 0.449 |
+| Baseline: overall class shares | 0.932 | 0.840 | 0.917 | 0.820 |
+
+P(60+) is well calibrated. P(1–59) is slightly under-predicted (by 2–5
+points between 10 % and 60 %).
 
 ### Expected goals
 
@@ -175,5 +204,4 @@ Status: not started.
 ### Direct points baseline
 
 Target: fixture `total_points`.
-Features: `get_baseline_features()` in `models/feature_sets.py`. Several of
-them are not built by the current pipeline (see *Not yet ported*).
+Features: `get_baseline_features()` in `models/feature_sets.py`.
