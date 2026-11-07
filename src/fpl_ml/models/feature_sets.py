@@ -21,7 +21,7 @@ def get_baseline_features() -> list:
         "rolling_points_per_fixture_5",
     ]
 
-# Model 2: Predicting minutes and appearance
+# Model 2 & 3: Predicting minutes and appearance
 def get_playing_time_features() -> list:
     return [
         # Player

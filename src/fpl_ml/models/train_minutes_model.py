@@ -1,7 +1,7 @@
 """Minutes model: tune HGB on the season folds, then score the test season once.
 
-    python -m fpl_ml.models.train_playing_time tune [--n-iter 40]
-    python -m fpl_ml.models.train_playing_time test
+    python -m fpl_ml.models.train_minutes_model tune [--n-iter 40]
+    python -m fpl_ml.models.train_minutes_model test
 
 `tune` only uses seasons before the test season. `test` refits the tuned
 parameters on all of them, scores the test season and writes the result into

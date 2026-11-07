@@ -15,7 +15,6 @@ FEATURE_GROUPS = [
     playing_time_features, 
     discipline_features, 
     market_features, 
-    playing_time_features, 
     attacking_features,
     points_features
 ]
