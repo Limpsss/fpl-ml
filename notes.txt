@@ -2,7 +2,47 @@ Notes from working with minutes model:
     possible future work:
     - scrape from understat (starts, xg, xa, etc.)
     - transfers are a good feature but will need live updates from fpl api when predicting live gameweek
-    - 
+    - Kolla ifall möjligt att få tag på fpl's skadeflaggor "75% chance of playing" genom web archive fpl bootstrap och ifall ens värt det?
 
 Other notes:
     - when to copy df and when to just override? is there a standard?
+
+Goals model restart: checklist (from goals_experiments.ipynb + fplreview articles on massive data and xG accuracy):
+    core plan:
+    - scrape per-match data for all seasons (Understat): xG, npxG, penalty xG, shots, xA, key passes + team xG for/against
+    - long-term features (~20-40 games); short goal windows were noise, don't re-add
+    - compare last-N-fixtures vs last-N-minutes windows; cap minutes window lookback (~38 GWs), add minutes covered + GWs back; try recency-weighted (EWM) version
+    - shrinkage (empirical Bayes) toward a position + price prior for short/missing history; give model the minutes behind each rate
+    - xG/npxG as target, then correct to expected goals per position (training goals / training xG; FPL xG had DEF at 1.18x goals)
+
+    data:
+    - Understat <-> FPL matching is the hard part: names, transfers, DGWs, postponements; test it, report unmatched rows
+    - npxG + penalty xG separately: penalty xG history = who takes penalties (no leakage)
+    - re-check xG vs goals per position with Understat xG (different provider)
+    - drop position 5 (2024-25 assistant manager chip) in clean_fixtures; also affects minutes/appearance data
+    - no future info: players_raw is an end-of-season snapshot (penalties_order etc. leak)
+
+    features:
+    - player share of team xG (role), team attack, opponent defence; maybe implied team goals from football-data.co.uk match odds
+    - context changes: transfer to new club, position change -> old rates less relevant
+    - price and threat carried the old model: let ablations decide, don't drop by assumption
+
+    modelling:
+    - keep rate per 90 x E[minutes]/90; Poisson loss on played rows, sample_weight = minutes/90
+    - HGB crashes on all-NaN columns -> keep usable() while some seasons lack xG
+    - league scoring rose in 2023 (0.144 vs ~0.12 goals/90): try weighting recent seasons, watch total ratio per fold
+    - highest predictions were overconfident (0.87 predicted vs 0.57 actual above 0.75): re-check calibration
+    - goalkeepers: leave out of training or give a fixed tiny rate
+
+    evaluation:
+    - decide on actual goals; deviance vs xG as a less noisy second check
+    - leave GKs out of the scores, report per position
+    - compare models within a fold with the paired player bootstrap (fold std ~0.02 > most feature effects)
+    - baselines: position rate, shrunk rolling rate, xG per 90 last 20 games
+    - same VALID_SEASONS folds, 2025 untouched until one final test, end-to-end (predicted minutes) reported only
+    - expect small gains: even a perfect model has ~15% error on a player's true rate
+
+    process:
+    - notebook first, then train script reusing score_folds / summarise_cv
+    - tests for the scrape matching and the minutes-window function (cumsum + searchsorted)
+    - record rejected features + reason in FEATURES.md
