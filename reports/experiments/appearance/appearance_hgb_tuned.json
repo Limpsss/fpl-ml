@@ -1,0 +1,70 @@
+{
+  "baseline_cv": {
+    "log_loss_mean": 0.6032668868974862,
+    "log_loss_per_fold": {
+      "2021": 0.6196776903145021,
+      "2022": 0.609993476513128,
+      "2023": 0.5800359956376254,
+      "2024": 0.6033603851246894
+    },
+    "log_loss_std": 0.016874482977710933,
+    "xap_mae_mean": 0.4798552397616856,
+    "xap_mae_std": 0.024373419186327506,
+    "xap_rmse_mean": 0.605075951511227,
+    "xap_rmse_std": 0.02917900724963209
+  },
+  "baseline_test": {},
+  "created_at": "2026-11-08T14:02:31.157236+00:00",
+  "cv": {
+    "log_loss_mean": 0.4622174399559316,
+    "log_loss_per_fold": {
+      "2021": 0.486004857045606,
+      "2022": 0.4775592774337953,
+      "2023": 0.42655204734377056,
+      "2024": 0.45875357800055466
+    },
+    "log_loss_std": 0.02636431779774078,
+    "xap_mae_mean": 0.3154053012032472,
+    "xap_mae_std": 0.031039387247646308,
+    "xap_rmse_mean": 0.5075433622850241,
+    "xap_rmse_std": 0.035456536765164554
+  },
+  "feature_cols": [
+    "position_id",
+    "rolling_fixture_count_3",
+    "rolling_fixture_count_5",
+    "rolling_minutes_per_fixture_3",
+    "rolling_minutes_per_fixture_5",
+    "rolling_appearances_per_fixture_3",
+    "rolling_appearances_per_fixture_5",
+    "minutes_last_gw",
+    "started_last_gw",
+    "minutes_per_fixture_10",
+    "season_minutes_per_fixture",
+    "red_last_gw",
+    "reds_last_3",
+    "yellow_ban",
+    "season_yellows",
+    "price",
+    "price_change",
+    "log_selected",
+    "net_transfers_pct",
+    "transfers_in_pct",
+    "transfers_out_pct"
+  ],
+  "model_name": "HistGradientBoostingClassifier",
+  "notes": "Random search, 40 trials (seed 42), full table in appearance_hgb_tuned_search.csv. Chosen: reference. Reference (notebook params) CV log loss 0.4622 \u00b1 0.0264. The reference params were already scored on the test season in appearance_classifier_experiments.ipynb (log loss 0.412).",
+  "params": {
+    "early_stopping": false,
+    "l2_regularization": 5.0,
+    "learning_rate": 0.05,
+    "max_iter": 300,
+    "max_leaf_nodes": 20,
+    "min_samples_leaf": 100,
+    "random_state": 42
+  },
+  "run_id": "appearance_hgb_tuned",
+  "target": "appearance_class",
+  "test": {},
+  "test_season_start": null
+}

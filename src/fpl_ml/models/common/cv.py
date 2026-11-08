@@ -53,11 +53,30 @@ def baseline_cv(df: pd.DataFrame, column: str, target: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def summarise_cv(folds: pd.DataFrame) -> dict[str, object]:
-    """Mean and std across folds, plus the per-fold RMSE."""
-    return {
-        "rmse_mean": float(folds["rmse"].mean()),
-        "rmse_std": float(folds["rmse"].std()),
-        "mae_mean": float(folds["mae"].mean()),
-        "rmse_per_fold": {int(s): float(r) for s, r in zip(folds["valid_season"], folds["rmse"])},
+def score_folds(
+    df: pd.DataFrame,
+    target: str,
+    predict_fold: Callable[[pd.DataFrame, pd.DataFrame], np.ndarray],
+    metrics: Callable[[pd.Series, np.ndarray], dict[str, float]],
+) -> pd.DataFrame:
+    """Score any predictor on the season folds. Returns one row of metrics per fold.
+
+    predict_fold(train, valid) returns the predictions for `valid` (values, class
+    probabilities, ...), so models and baselines are scored the same way.
+    """
+    rows = []
+    for valid_season, train, valid in season_folds(df):
+        rows.append({"valid_season": valid_season, **metrics(valid[target], predict_fold(train, valid))})
+    return pd.DataFrame(rows)
+
+
+def summarise_cv(folds: pd.DataFrame, primary: str = "rmse") -> dict[str, object]:
+    """Mean and std of every metric across folds, plus the per-fold `primary` metric."""
+    summary: dict[str, object] = {}
+    for metric in folds.columns.drop("valid_season"):
+        summary[f"{metric}_mean"] = float(folds[metric].mean())
+        summary[f"{metric}_std"] = float(folds[metric].std())
+    summary[f"{primary}_per_fold"] = {
+        int(season): float(value) for season, value in zip(folds["valid_season"], folds[primary])
     }
+    return summary

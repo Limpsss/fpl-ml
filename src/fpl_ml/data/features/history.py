@@ -10,6 +10,7 @@ PLAYER_GW_AGGREGATIONS = {
     "season_start":               ("season_start", "first"),
     "gameweek_fixture_count":     ("minutes", "size"),
     "gameweek_minutes":           ("minutes", "sum"),
+    "gameweek_played_60_min":     ("played_60_min", "sum"),
     "gameweek_appearances":       ("appearance", "sum"),
     "gameweek_starts":            ("starts_proxy", "sum"),
     "gameweek_points":            ("total_points", "sum"),

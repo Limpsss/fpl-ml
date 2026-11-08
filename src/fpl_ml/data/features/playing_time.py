@@ -20,11 +20,13 @@ def playing_time_features(player_gw: pd.DataFrame) -> pd.DataFrame:
     for window in ROLLING_WINDOWS:
         fixtures = lagged_rolling_sum(player_gw, "gameweek_fixture_count", window)
         minutes = lagged_rolling_sum(player_gw, "gameweek_minutes", window)
+        played_60 = lagged_rolling_sum(player_gw, "gameweek_played_60_min", window)
         appearances = lagged_rolling_sum(player_gw, "gameweek_appearances", window)
         starts = lagged_rolling_sum(player_gw, "gameweek_starts", window)
 
         columns[f"rolling_fixture_count_{window}"] = fixtures.fillna(0)
         columns[f"rolling_minutes_per_fixture_{window}"] = per_fixture(minutes, fixtures).fillna(0)
+        columns[f"rolling_60min_per_fixture_{window}"] = per_fixture(played_60, fixtures).fillna(0)
         columns[f"rolling_appearances_per_fixture_{window}"] = per_fixture(appearances, fixtures).fillna(0)
         # Not in the minutes model (no gain in CV), kept for experiments
         columns[f"rolling_starts_per_fixture_{window}"] = per_fixture(starts, fixtures).fillna(0)

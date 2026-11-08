@@ -50,4 +50,5 @@ def add_playing_columns(df: pd.DataFrame) -> pd.DataFrame:
     df["starts_proxy"] = (df["minutes"] >= STARTS_PROXY_MIN_MINUTES).astype(int)
     # Appearance class: # 0 minutes -> 0, 1-59 -> 1, 60+ -> 2
     df["appearance_class"] = np.select([df["minutes"] == 0, df["minutes"] < 60], [0, 1], default=2)
+    df["played_60_min"] = (df["minutes"] >= 60).astype(int)
     return df
