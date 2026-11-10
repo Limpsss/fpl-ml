@@ -17,6 +17,7 @@ dependencies = [
     "pyyaml",
     "matplotlib",
     "ipykernel",
+    "soccerdata"
 ]
 
 [project.optional-dependencies]
