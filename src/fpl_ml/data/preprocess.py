@@ -46,7 +46,3 @@ def preprocess_and_save_data():
 
 def main():
     preprocess_and_save_data()
-
-
-if __name__ == "__main__":
-    main()

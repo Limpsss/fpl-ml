@@ -36,7 +36,10 @@ def _fetch_raw_gameweek_data(season: str, gameweek: int) -> pd.DataFrame | None:
         return None
 
     try:
-        gw_df = pd.read_csv(url, encoding="latin-1")
+        try:
+            gw_df = pd.read_csv(url, encoding="utf-8")
+        except UnicodeDecodeError:
+            gw_df = pd.read_csv(url, encoding="latin-1")
     except Exception as e:
         print(f"Skipping GW{gameweek} for {season} (Data unavailable or error: {e})")
         return None
@@ -84,6 +87,19 @@ def fetch_and_merge_season(season: str) -> pd.DataFrame | None:
 
     season_df = pd.concat(gameweeks, ignore_index=True)
 
+    # Drop exact copies
+    rows_before = len(season_df)
+    season_df = season_df.drop_duplicates(ignore_index=True)
+    if len(season_df) < rows_before:
+        print(f"Dropped {rows_before - len(season_df)} exact duplicate rows in season {season}")
+
+    # Any remaining player-fixture duplicate has conflicting values and needs a manual look
+    conflicting = season_df.duplicated(["element", "fixture"]).sum()
+    assert conflicting == 0, (
+        f"Data Integrity Error: Found {conflicting} rows in season {season} that repeat a "
+        f"player-fixture with different values! Check the gw files."
+    )
+
     # Merge on element == id to add stable_player_id and metadata
     merged_df = season_df.merge(
         id_map, left_on="element", right_on="id", how="left"
@@ -105,7 +121,3 @@ def fetch_and_merge_season(season: str) -> pd.DataFrame | None:
 def ingest_main():
     for season in SEASONS:
         fetch_and_merge_season(season)
-
-
-if __name__ == "__main__":
-    ingest_main()
