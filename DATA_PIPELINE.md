@@ -61,6 +61,46 @@ Because real `starts` is missing for most of the history, `add_features()`
 derives `starts_proxy = minutes >= 46` for every row. It matches FPL's `starts`
 on 98.6% of the rows where that column exists.
 
+## Which source each column comes from
+
+The master dataset will combine FPL, WhoScored and Understat, joined through
+`data/reference/game_id_map.csv` and `player_id_map.csv`. The exact columns
+taken from each source are listed in `src/fpl_ml/data/column_map.py`. FPL
+columns keep their names; the others get a `whoscored_` or `understat_` prefix.
+
+| Source | Takes | Seasons |
+| --- | --- | --- |
+| FPL | Everything that scores points: minutes, goals, assists, clean sheets, goals conceded, saves, cards, own goals, penalties saved/missed, bonus, BPS, `defensive_contribution`; plus price, ownership and transfers | All (2019-20 GW39–47 not fetched yet) |
+| WhoScored | Shots and their breakdown, defending (tackles, interceptions, clearances, blocks, recoveries, CBIT/CBIRT), chance creation, set-piece duties, touches and passing, started, on-pitch position, rating | All |
+| Understat | Player xG, xA, xG chain, xG buildup and xG by situation; team xG/xGA, xPts, deep completions, PPDA | 2017-18 on |
+
+The rules behind it:
+
+- **Points come from FPL.** FPL counts some events differently, for example
+  24–37% more assists than Opta, but FPL points are the target.
+- **One source per stat across all seasons.** FPL's Opta xG (from 2022-23)
+  and `starts` (from 2022-23) are kept only to check the other sources against.
+  The model uses Understat xG and WhoScored `started`, which cover the full
+  history. The current rolling xG/xA features still read FPL's
+  `expected_goals`/`expected_assists` and should switch once the merge exists.
+- **Shots come from WhoScored.** It agrees with Understat on 99%+ of
+  player-matches, covers every season, and splits shots further (on target,
+  blocked, in box, six-yard box, headed, big chances).
+- **Rescale Understat xG within each season.** Its level rises against goals
+  season by season: non-penalty goals/npxG falls from 0.98 (2017-18) to 0.83
+  (2025-26), while Opta's xG stays close to goals. In 2025-26 Understat totals
+  1,184 xG against Opta's 1,068 and 1,005 goals.
+- **Compare WhoScored big chances, through balls and the defcon counts within a
+  season.** Per match, big chances rise from 3.0 to 4.8, interceptions fall from
+  27 to 17, clearances dip from 53 to 35 and recover, and recoveries drop from
+  about 107 to 80 in 2024-25 and 2025-26.
+
+`defensive_contribution` is FPL's own figure from 2025-26. For earlier seasons
+it is to be computed from WhoScored `cbit` (defenders) or `cbirt` (midfielders
+and forwards), which reproduce FPL's 2025-26 defcon points on 99.76% of rows.
+Because those counts change level across seasons, a backfilled value is not on
+the same scale as 2025-26's.
+
 ## Fixture and player-gameweek rows
 
 The source data contains one row per player per fixture, including rows where

@@ -11,3 +11,11 @@ WHOSCORED_TO_FPL_TEAM = { # whoscored team names to fpl team names mapping
     "Sheff Utd": "Sheffield Utd",
     "WBA": "West Brom",
 }
+UNDERSTAT_TO_WHOSCORED_TEAM = { # understat team names to whoscored team names mapping
+    "Manchester City": "Man City",
+    "Manchester United": "Man Utd",
+    "Newcastle United": "Newcastle",
+    "West Bromwich Albion": "WBA",
+    "Wolverhampton Wanderers": "Wolves",
+    "Sheffield United": "Sheff Utd",
+}
