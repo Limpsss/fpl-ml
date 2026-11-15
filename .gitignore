@@ -1,7 +1,6 @@
 # Data
 data/raw/
 data/processed/
-data/reference/
 data/features/
 
 # Python
@@ -17,6 +16,3 @@ __pycache__/
 # Environment variables
 .env
 *.egg-info
-
-# Scraper
-downloaded_files/

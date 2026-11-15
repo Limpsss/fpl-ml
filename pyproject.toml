@@ -13,11 +13,9 @@ dependencies = [
     "pandas",
     "numpy",
     "scikit-learn",
-    "requests",
-    "pyyaml",
     "matplotlib",
     "ipykernel",
-    "soccerdata"
+    "pyarrow",
 ]
 
 [project.optional-dependencies]

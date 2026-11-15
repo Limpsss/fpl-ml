@@ -1,11 +1,10 @@
-from fpl_ml.data.ingest import ingest_main
-from fpl_ml.data.preprocess import preprocess_and_save_data
 from fpl_ml.data.features import features_main
-
+from fpl_ml.data.download import download
+from fpl_ml.data.merge import merge
 
 def main():
-    ingest_main()
-    preprocess_and_save_data()
+    download()
+    merge()
     features_main()
 
 if __name__ == "__main__":

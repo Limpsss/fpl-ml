@@ -51,8 +51,8 @@ def join_to_fixtures(fixtures: pd.DataFrame, keys: pd.DataFrame, features: pd.Da
 
 
 def features_main() -> None:
-    """Load processed data, build features, save. Called by scripts/generate_data.py."""
-    df = pd.read_csv(PROCESSED_DIR / "player_data.csv", low_memory=False)
+    """Load raw data from all sources, build features, save. Called by scripts/generate_data.py."""
+    df = pd.read_parquet(PROCESSED_DIR / "player_data.parquet")
     df = build_features(df)
 
     output_path = FEATURES_DIR / "features_master.csv"

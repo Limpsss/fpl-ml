@@ -15,17 +15,13 @@ FIRST_TRACKED_GAMEWEEK = 16
 
 # FPL's `starts` is missing before 2022-23 GW16 (see above).
 # "Played at least 46 minutes" matches it ~98.6% of the time where it exists.
+# TODO: check whoscored 'started' column, might have data for all seasons
+# if so, use that instead of fpl 'starts' and this proxy
 STARTS_PROXY_MIN_MINUTES = 46
-COLUMNS_TO_DROP = [
-        'mng_clean_sheets', 'mng_draw', 'mng_goals_scored', 
-        'mng_loss', 'mng_underdog_draw', 'mng_underdog_win', 'mng_win', 
-        "xP",
-]
 
 
 def clean_fixtures(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    df = df.drop(columns=COLUMNS_TO_DROP)
     df = mask_untracked_stats(df)
     df = add_playing_columns(df)
     return df
