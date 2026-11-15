@@ -1,99 +1,89 @@
-# Data Pipeline and Feature Notes
+# Data Pipeline
 
-This file records how the current ingestion and feature code represents player
-identity, fixtures, gameweeks, and rolling form. It describes the implementation
-in `src/fpl_ml/data/` and the baseline feature list in
-`src/fpl_ml/models/feature_sets.py`.
+How the data gets from the `fpl-data` releases to `features_master.csv`: where
+each column comes from, how the sources are merged, and how player history is
+turned into features without leaking the target gameweek. The features
+themselves are listed in `FEATURES.md`.
 
 ## Pipeline at a glance
 
 ```text
-FPL historical gameweek files
+fpl-data repo (scraping, ID mapping, validation)
+        ↓  GitHub release, e.g. 2025-26-gw38
+download.py: fetch the release named in config.DATA_RELEASE, check checksums
         ↓
-ingest.py: join season-local player ID to cross-season player code
+data/raw/<release>/*.parquet: one table per source + game and player ID maps
         ↓
-merged_gameweeks.csv: one player-fixture row, including zero-minute rows
+merge.py: FPL rows + WhoScored + Understat via the ID maps, columns from column_map.py
         ↓
-preprocess.py: concatenate seasons and add season_start
+data/processed/player_data.parquet: one row per FPL player-fixture
         ↓
-features.py: mask untracked 2022-23 stats, aggregate history to
-             player-gameweek, build lagged rates, and join those rates back
-             to fixture rows
+features/: clean, aggregate to player-gameweek, build lagged features,
+           join them back to fixture rows
         ↓
-features_master.csv: one row per player-fixture with pre-gameweek features
+data/features/features_master.csv: one row per player-fixture with pre-GW features
 ```
 
-The feature dataset remains at **player-fixture grain**. The player-gameweek
-table built in `features.py` is an intermediate history table used to compute
-rolling features; it does not replace the fixture-level rows used for training
-and prediction.
+`scripts/generate_data.py` runs the three steps in order. Every table stays at
+**player-fixture grain**. The player-gameweek table built in
+`features/history.py` is only an intermediate step for computing history.
 
-## Player identity across seasons
+## Data releases
 
-In `ingest.py`, each season's `players_raw.csv` supplies player metadata:
+Scraping, cleaning each source and linking ids across sources happen in the
+separate `fpl-data` repo. It publishes each build as a GitHub release named
+after the last gameweek it contains (`<season>-gw<NN>`). A release holds:
 
-- `id` is the season-local player ID. Raw gameweek rows carry this value as
-  `element`.
-- `code` is copied into `stable_player_id` and is used to identify the same
-  player across seasons.
-- `element_type` is renamed to `position_id`.
+| File | Rows |
+| --- | --- |
+| `fpl_player_match.parquet` | One per FPL player-fixture, including 0-minute rows |
+| `whoscored_player_match.parquet` | One per player who appeared in a match |
+| `understat_player_match.parquet` | One per player who appeared in a match |
+| `understat_team_match.parquet` | One per team per match |
+| `game_id_map.parquet` | One per game, with each source's game id |
+| `player_id_map.parquet` | One per WhoScored player, with the paired FPL and Understat ids |
+| `manifest.json` | Release name, schema version, seasons, row counts, checksums |
 
-The ingestion code joins raw gameweek rows to player metadata with
-`element == id`, checks that every joined row has a `stable_player_id`, and then
-drops `element`. The resulting data keeps both the season-local `id` and the
-cross-season `stable_player_id`.
-
-Rolling history is grouped by `stable_player_id`, so a returning player's
-history carries across season boundaries. For example, GW1 of a new season can
-use that player's previous-season fixtures. This is valid historical
-information, though it may be less representative after a long break, transfer,
-or role change.
-
-## Untracked stats and the starts proxy
-
-FPL only records `expected_goals`, `expected_assists`,
-`expected_goal_involvements`, `expected_goals_conceded` and `starts` from
-2022-23 GW16 onwards. Earlier seasons hold NaN, but 2022-23 GW1–15 hold 0 for
-every player. `mask_untracked_stats()` sets those GW1–15 values to NaN so a
-placeholder zero is never read as "no xG" or "did not start".
-
-Because real `starts` is missing for most of the history, `add_features()`
-derives `starts_proxy = minutes >= 46` for every row. It matches FPL's `starts`
-on 98.6% of the rows where that column exists.
+`config.DATA_RELEASE` pins the release this repo uses, so a training run can
+always be rebuilt from the same data; moving to newer data means changing that
+line. `download.py` fetches the release with `gh release download` (the repo is
+private, so `gh auth login` is needed once), then checks the schema version and
+every file's checksum against the manifest. A release that is already
+downloaded is checked again but not fetched again.
 
 ## Which source each column comes from
 
-The master dataset will combine FPL, WhoScored and Understat, joined through
-`data/reference/game_id_map.csv` and `player_id_map.csv`. The exact columns
-taken from each source are listed in `src/fpl_ml/data/column_map.py`. FPL
-columns keep their names; the others get a `whoscored_` or `understat_` prefix.
+`merge.py` keeps only the columns listed in `src/fpl_ml/data/column_map.py`.
+FPL columns keep their names; the others get a `whoscored_`, `understat_` or
+`understat_team_` prefix.
 
 | Source | Takes | Seasons |
 | --- | --- | --- |
-| FPL | Everything that scores points: minutes, goals, assists, clean sheets, goals conceded, saves, cards, own goals, penalties saved/missed, bonus, BPS, `defensive_contribution`; plus price, ownership and transfers | All (2019-20 GW39–47 not fetched yet) |
-| WhoScored | Shots and their breakdown, defending (tackles, interceptions, clearances, blocks, recoveries, CBIT/CBIRT), chance creation, set-piece duties, touches and passing, started, on-pitch position, rating | All |
+| FPL | Everything that scores points: minutes, goals, assists, clean sheets, goals conceded, saves, cards, own goals, penalties saved/missed, bonus, BPS, `defensive_contribution`; plus price, ownership and transfers | All |
+| WhoScored | Shots and their breakdown, defending (tackles, interceptions, clearances, blocks, recoveries, CBIT/CBIRT), chance creation, set-piece duties, touches and passing, started, on-pitch position, rating | All; 4 games missing |
 | Understat | Player xG, xA, xG chain, xG buildup and xG by situation; team xG/xGA, xPts, deep completions, PPDA | 2017-18 on |
 
 The rules behind it:
 
 - **Points come from FPL.** FPL counts some events differently, for example
   24–37% more assists than Opta, but FPL points are the target.
-- **One source per stat across all seasons.** FPL's Opta xG (from 2022-23)
-  and `starts` (from 2022-23) are kept only to check the other sources against.
-  The model uses Understat xG and WhoScored `started`, which cover the full
-  history. The current rolling xG/xA features still read FPL's
-  `expected_goals`/`expected_assists` and should switch once the merge exists.
+- **One source per stat across all seasons.** FPL's Opta xG and `starts`
+  (both from 2022-23) are kept only to check the other sources against. The
+  model is meant to use Understat xG and WhoScored `started`, which cover the
+  full history. The rolling xG/xA features still read FPL's
+  `expected_goals`/`expected_assists` and should switch to Understat.
 - **Shots come from WhoScored.** It agrees with Understat on 99%+ of
   player-matches, covers every season, and splits shots further (on target,
   blocked, in box, six-yard box, headed, big chances).
 - **Rescale Understat xG within each season.** Its level rises against goals
   season by season: non-penalty goals/npxG falls from 0.98 (2017-18) to 0.83
   (2025-26), while Opta's xG stays close to goals. In 2025-26 Understat totals
-  1,184 xG against Opta's 1,068 and 1,005 goals.
+  1,184 xG against Opta's 1,068 and 1,005 goals. `column_map.SCALE_PER_SEASON`
+  lists the affected columns.
 - **Compare WhoScored big chances, through balls and the defcon counts within a
   season.** Per match, big chances rise from 3.0 to 4.8, interceptions fall from
   27 to 17, clearances dip from 53 to 35 and recover, and recoveries drop from
-  about 107 to 80 in 2024-25 and 2025-26.
+  about 107 to 80 in 2024-25 and 2025-26. `column_map.LABEL_DRIFT` lists them.
 
 `defensive_contribution` is FPL's own figure from 2025-26. For earlier seasons
 it is to be computed from WhoScored `cbit` (defenders) or `cbirt` (midfielders
@@ -101,99 +91,169 @@ and forwards), which reproduce FPL's 2025-26 defcon points on 99.76% of rows.
 Because those counts change level across seasons, a backfilled value is not on
 the same scale as 2025-26's.
 
+## Merging the sources
+
+FPL is the base table: every FPL player-fixture row is kept, including rows
+with 0 minutes, so the targets and row count are exactly FPL's. The other
+sources are joined through the ID maps, never by name:
+
+```text
+FPL row --(season, fixture)--> game_id_map ----> whoscored_game_id, understat_match_id
+        --(stable_player_id)--> player_id_map --> whoscored_player_id, understat_player_id
+```
+
+Then WhoScored and Understat player stats are joined on (game id, player id),
+and Understat team stats on (understat game id, `was_home`), giving the
+player's own team's numbers in that game. The game map also supplies `team`
+and `opponent` names (in WhoScored's spelling) for every season, since FPL's
+own `team` column only exists from 2020-21. The merge stops with an error if a
+join changes the row count.
+
+Missing values follow one rule: **0 means "didn't happen", NaN means "not
+measured"**.
+
+- WhoScored and Understat only list players who came on. A player with 0 FPL
+  minutes in a game the source covers did nothing in it, so their counts are
+  0 and `whoscored_started`, `whoscored_captain` and `whoscored_man_of_the_match`
+  are False. Rating and position stay NaN.
+- A game the source doesn't have stays NaN: all of 2016-17 for Understat, and
+  the 4 games WhoScored never had (Burnley v Sheff Utd 2019-20; Tottenham v
+  Chelsea, Southampton v Burnley and Crystal Palace v Norwich 2021-22).
+- A player who played but has no row in the source also stays NaN. In the
+  2025-26-gw38 release that is 6 short appearances.
+
+On that release the merge matches 99.2–100% of FPL appearances to WhoScored in
+every season, and 99.98–100% to Understat from 2017-18.
+
+## Player identity across seasons
+
+FPL gives each player two ids:
+
+- `id` is season-local: the same player has a different `id` each season.
+- `stable_player_id` (FPL's `code`) stays the same across seasons and is what
+  history is grouped by.
+
+In 2016-17 to 2018-19 the release holds the season-local id in `id_y`, a
+leftover of an old ingest merge; `merge.py` copies it into `id`. `position_id`
+is FPL's position (1 GK, 2 DEF, 3 MID, 4 FWD), which decides scoring;
+`whoscored_position` is where the player actually lined up.
+
+Rolling history is grouped by `stable_player_id`, so a returning player's
+history carries across season boundaries. For example, GW1 of a new season can
+use that player's previous-season fixtures. This is valid historical
+information, though it may be less representative after a long break, transfer,
+or role change.
+
+## Cleaning: untracked stats and the starts proxy
+
+FPL only records `expected_goals`, `expected_assists`,
+`expected_goal_involvements`, `expected_goals_conceded` and `starts` from
+2022-23 GW16 onwards. Earlier seasons hold NaN, but 2022-23 GW1–15 hold 0 for
+every player. `mask_untracked_stats()` in `features/cleaning.py` sets those
+GW1–15 values to NaN so a placeholder zero is never read as "no xG" or "did not
+start". This fix belongs in `fpl-data` and can be removed here once a release
+includes it.
+
+Because real `starts` is missing for most of the history,
+`add_playing_columns()` derives `starts_proxy = minutes >= 46` for every row. It
+matches FPL's `starts` on 98.6% of the rows where that column exists.
+WhoScored's `started` covers every season and may replace the proxy. The same
+function adds `appearance`, `appearance_class` (0, 1–59 or 60+ minutes) and
+`played_60_min`.
+
 ## Fixture and player-gameweek rows
 
-The source data contains one row per player per fixture, including rows where
-the player recorded zero minutes. Therefore, counting rows within a
-player-gameweek gives the number of fixtures represented for that player in
-that GW.
+There is one row per player per fixture, including rows where the player
+recorded zero minutes, so counting rows within a player-gameweek gives the
+number of fixtures that player had in that GW.
 
-`aggregate_player_gameweeks()` groups by:
+`build_player_gameweeks()` in `features/history.py` groups by:
 
 ```text
 stable_player_id, season, gameweek
 ```
 
-It creates these intermediate values:
+and builds one row per player-GW. Outcomes are summed (`gameweek_minutes`,
+`gameweek_points`, `gameweek_appearances`, `gameweek_starts`, cards, …) and
+market columns take the GW's value (`gameweek_value`, `gameweek_selected`,
+transfers). `gameweek_fixture_count` keeps the number of fixtures, so a double
+GW is one history row that still counts as two fixtures. Columns are named
+`gameweek_*` so they can't be confused with fixture-level columns of the same
+name: a double GW can have 180 `gameweek_minutes`.
 
-| Intermediate column | Calculation |
+xG and xA are summed with `min_count=1`, so a GW where xG wasn't recorded stays
+NaN instead of becoming 0. `gameweek_xG_minutes` holds the minutes played in
+fixtures where xG was recorded, the denominator for per-90 rates.
+
+The fixture rows themselves are kept for modelling; features are computed on
+the player-GW table and joined back.
+
+## Lagged history features
+
+Each feature group in `features/` (`playing_time`, `discipline`, `market`,
+`attacking`, `points`) takes the player-GW table and returns only its new
+columns. `build_features()` joins them back to every fixture row of the
+player-GW, so both fixtures of a double GW get identical pre-GW values. It
+refuses feature names that clash with each other or with fixture columns.
+
+The groups share a few helpers in `history.py`:
+
+| Helper | What it gives for player-GW *t* |
 | --- | --- |
-| `gameweek_fixture_count` | Number of player-fixture rows in the GW |
-| `gameweek_xG` | Sum of fixture xG in the GW; NaN if xG was not recorded |
-| `gameweek_xA` | Sum of fixture xA in the GW; NaN if xA was not recorded |
-| `gameweek_xG_minutes` | Minutes in fixtures where xG was recorded; NaN if none |
-| `gameweek_points` | Sum of fixture points in the GW |
-| `gameweek_minutes` | Sum of fixture minutes in the GW |
-| `gameweek_appearances` | Fixtures in the GW with minutes > 0 |
-| `gameweek_starts` | Sum of `starts_proxy` in the GW |
+| `lag()` | The value from the player's previous player-GW (crosses seasons) |
+| `lag_within_season()` | The previous player-GW in the same season; NaN in the season's first |
+| `lagged_rolling_sum()` | Sum over the previous *n* player-GWs, excluding *t* |
+| `lagged_season_sum()` | Season-to-date total before *t* |
+| `per_fixture()` | A total divided by its fixture count |
 
-Summing outcomes combines a double GW into one historical player-GW record,
-while `gameweek_fixture_count` preserves the number of fixture opportunities.
-The original fixture rows are retained for modeling.
+Rates sum both the outcome and the exposure over the window before dividing,
+so a past double GW contributes two fixtures (and its total minutes) rather
+than making a two-match total look like a single-match rate.
 
-## Rolling features
+The xG/xA per-90 rates only use gameweeks where xG was recorded: the rolling
+sums skip NaN, and the denominator is minutes from tracked fixtures, so a
+window that spans the start of tracking is not diluted by untracked minutes.
+When no gameweek in the window has xG data (every row before 2022-23 GW17),
+the feature is NaN rather than 0.
 
-`add_rolling_features()` sorts the player-gameweek history by player, season,
-and gameweek. Each rolling calculation groups by `stable_player_id`, shifts by
-one record, and then sums over the previous 3 or 5 player-gameweek records.
-The shift excludes the target GW's outcomes. The calculated history features
-are joined back using `stable_player_id`, `season`, and `gameweek`, so every
-fixture row for the same player in a double GW receives identical pre-GW
-history.
-
-For a window of *n* prior player-gameweeks, the current rates are:
-
-| Feature | Calculation | Why |
-| --- | --- | --- |
-| `rolling_fixture_count_n` | Sum of `gameweek_fixture_count` | Records historical fixture exposure |
-| `rolling_points_per_fixture_n` | Sum of prior `gameweek_points` ÷ prior fixture count | Makes point history comparable across single and double GWs |
-| `rolling_minutes_per_fixture_n` | Sum of prior `gameweek_minutes` ÷ prior fixture count | Represents recent minutes per match, including zero-minute fixtures |
-| `rolling_appearances_per_fixture_n` | Sum of prior `gameweek_appearances` ÷ prior fixture count | Share of recent fixtures the player featured in |
-| `rolling_starts_per_fixture_n` | Sum of prior `gameweek_starts` ÷ prior fixture count | Share of recent fixtures the player started (proxy) |
-| `rolling_xG_per90_n` | 90 × sum of prior `gameweek_xG` ÷ prior xG-tracked minutes | Normalizes attacking output for playing time |
-| `rolling_xA_per90_n` | 90 × sum of prior `gameweek_xA` ÷ prior xG-tracked minutes | Normalizes chance creation for playing time |
-
-Here, `n` is 3 or 5. The windows use sums of both outcomes and exposure before
-dividing. Thus a past double GW contributes two fixtures (and its total
-minutes) to the rate rather than making a two-match total look like a
-single-match rate.
-
-The xG/xA rates only use gameweeks where xG was recorded: the rolling sums skip
-NaN, and the denominator is minutes from tracked fixtures, so a window that
-spans the start of tracking is not diluted by untracked minutes. When no
-gameweek in the window has xG data (every row before 2022-23 GW17), the
-feature is NaN rather than 0.
-
-The baseline model currently selects these rolling features, both window sizes,
-and `was_home`; the direct target remains fixture-level `total_points`.
+Market features are the exception to the shift: price, ownership and transfers
+in row *t* are the values going into GW *t*, all known at its deadline. Only
+`price_change` looks back, to the previous GW of the same season.
 
 ## Blanks, partial history, and cold starts
 
 - A blank GW has no fixture rows, so no player-gameweek history row is created
-  for it. Rolling windows skip blank GWs. Consequently, “previous 3” means the
+  for it. Rolling windows skip blank GWs. Consequently, "previous 3" means the
   previous 3 player-GWs with fixture data, not necessarily 3 consecutive
   calendar GWs.
 - `min_periods=1` allows a rolling rate to use whatever prior history exists;
   early windows do not wait until they contain 3 or 5 records.
-- When a player has no prior fixture history, undefined rolling features are
-  filled with zero, except the xG/xA rates, which stay NaN (see above). In that case, zero means “no usable history yet,” not
-  necessarily “the player's true rate is zero.” The rolling fixture-count
-  feature helps distinguish no history from a player with prior fixtures but
-  low output.
+- When a player has no prior fixture history, most rolling features are filled
+  with zero, and `rolling_fixture_count_n = 0` marks that there was no history.
+  The xG/xA rates, last-GW, 10-GW and season-to-date rates stay NaN instead.
+  Each feature's missing value is listed in `FEATURES.md`.
 - For a returning player, prior-season history is used. For a player with no
   history in the dataset, there is not yet a position/team prior or other
   fallback implemented.
+- 2016-17 has no Understat data. It is still useful as history, so 2017-18 GW1
+  isn't a cold start for every player, but its Understat-based features are NaN.
 - A player with no fixture in a target GW has no fixture prediction row; their
   gameweek total should be zero when fixture predictions are aggregated for
   transfer decisions.
 
 ## Leakage and evaluation notes
 
-- Rolling features are shifted before being joined to fixture rows, preventing
+- History features are shifted before being joined to fixture rows, preventing
   outcomes from the target GW—including the first fixture of a double GW—from
   entering features for another fixture in that same GW.
+- Same-game columns from WhoScored and Understat (shots, xG, rating, started …)
+  describe the fixture being predicted. They are inputs for history features
+  only and must never be model features as they are.
 - `was_home` is known before the fixture. The current baseline feature list
   uses it alongside lagged historical rates, not same-fixture result columns.
+- Rescaling Understat xG by a season's own goal total would use results from
+  later in that season. In backtests, use the previous season's factor or a
+  running one.
 - A season-based holdout can still use actual earlier GWs from the held-out
   season for later predictions if the evaluation simulates updating features
   before each GW deadline. It should not be interpreted as predicting the

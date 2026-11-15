@@ -3,6 +3,7 @@ import numpy as np
 
 # FPL started publishing these stats at 2022-23 GW16; earlier GWs that season
 # hold 0 instead of a missing value. Seasons before 2022-23 are already NaN.
+# TODO: fix this in fpl-data repo
 UNTRACKED_STAT_COLUMNS = [
     "expected_goals",
     "expected_assists",

@@ -1,7 +1,6 @@
 """Which columns the master dataset takes from each source.
 
-The merge (FPL -> data/reference/*_id_map.csv -> WhoScored and Understat) keeps only
-the columns listed here. FPL columns keep their names; WhoScored and Understat columns
+The merge keeps only the columns listed here. FPL columns keep their names; WhoScored and Understat columns
 get a `whoscored_` or `understat_` prefix, so each name says where its numbers came from.
 
 Rules behind the choices:
@@ -14,13 +13,9 @@ Rules behind the choices:
    player-matches), take the one with more detail and wider season coverage.
 
 Season coverage (missing seasons stay NaN, never 0):
-- FPL: all seasons, except 2019-20 GW39-47 (post-COVID restart), which ingest.py does not fetch yet.
+- FPL: all seasons.
 - WhoScored: all seasons; 4 matches have no WhoScored data.
-- Understat: 2017-18 onward. 2016-17 has no export.
-- FPL columns that start later (expected_*, starts, defensive_contribution) are absent
-  from earlier seasons' files; the merge should add them as NaN.
-- FPL 2016-17 to 2018-19 have `id_x`/`id_y` instead of `id`, a leftover from the
-  merge in ingest.py.
+- Understat: 2017-18 onward.
 """
 
 # ---------------------------------------------------------------- FPL (names unchanged)

@@ -33,6 +33,7 @@ WHOSCORED_FLAGS = ["started", "captain", "man_of_the_match"]  # False for a play
 
 
 def select_fpl(fpl: pd.DataFrame) -> pd.DataFrame:
+    # TODO: look into this 'id' and 'id_y'
     # 2016-17 to 2018-19 hold the season-local player id in id_y (a leftover of the
     # old ingest merge); later seasons in id
     fpl = fpl.assign(id=fpl["id"].fillna(fpl["id_y"]).astype("Int64"))
