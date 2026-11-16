@@ -20,9 +20,8 @@ Missing values follow one rule: 0 means "didn't happen", NaN means "not measured
 
 import pandas as pd
 
-from fpl_ml.config import DATA_RELEASE, PROCESSED_DIR
+from fpl_ml.config import DATA_RELEASE, PROCESSED_DIR, RAW_DIR
 from fpl_ml.data import column_map as cm
-from fpl_ml.data.download import load_table
 
 OUTPUT_PATH = PROCESSED_DIR / "player_data.parquet"
 
@@ -30,15 +29,6 @@ OUTPUT_PATH = PROCESSED_DIR / "player_data.parquet"
 WHOSCORED_COUNTS = (cm.WHOSCORED_DEFENDING + cm.WHOSCORED_SHOOTING + cm.WHOSCORED_CREATING
                     + cm.WHOSCORED_SET_PIECES + cm.WHOSCORED_INVOLVEMENT)
 WHOSCORED_FLAGS = ["started", "captain", "man_of_the_match"]  # False for a player who didn't play
-
-
-def select_fpl(fpl: pd.DataFrame) -> pd.DataFrame:
-    # TODO: look into this 'id' and 'id_y'
-    # 2016-17 to 2018-19 hold the season-local player id in id_y (a leftover of the
-    # old ingest merge); later seasons in id
-    fpl = fpl.assign(id=fpl["id"].fillna(fpl["id_y"]).astype("Int64"))
-    # columns FPL started later (expected_*, starts, defensive_contribution) become NaN
-    return fpl.reindex(columns=cm.FPL_COLUMNS)
 
 
 def add_game_ids(fpl: pd.DataFrame, game_map: pd.DataFrame) -> pd.DataFrame:
@@ -76,7 +66,6 @@ def join_source(base: pd.DataFrame, source: pd.DataFrame, keys: list[str], colum
 
 
 def add_understat_team(base: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame:
-    """The player's team's Understat numbers in that game (xga etc. are the opponent's attack)."""
     keys = ["understat_match_id", "was_home"]
     team_stats = teams[keys + cm.UNDERSTAT_TEAM].rename(columns=cm.prefixed(cm.UNDERSTAT_TEAM, "understat_team_"))
     return base.merge(team_stats, on=keys, how="left", validate="many_to_one")
@@ -96,6 +85,17 @@ def report(df: pd.DataFrame) -> None:
     }).groupby(played["season"]).mean()
     print("Share of FPL appearances with a row in each source:")
     print(found.round(4).to_string())
+
+
+def load_table(name: str, release: str = DATA_RELEASE) -> pd.DataFrame:
+    return pd.read_parquet(RAW_DIR / release / f"{name}.parquet")
+
+
+def select_fpl(fpl: pd.DataFrame) -> pd.DataFrame:
+    missing = [column for column in cm.FPL_COLUMNS if column not in fpl.columns]
+    if missing:
+        raise ValueError(f"The release's FPL table lacks columns listed in column_map.py: {missing}")
+    return fpl[cm.FPL_COLUMNS]
 
 
 def merge(release: str = DATA_RELEASE) -> pd.DataFrame:

@@ -21,7 +21,7 @@ Season coverage (missing seasons stay NaN, never 0):
 # ---------------------------------------------------------------- FPL (names unchanged)
 
 FPL_KEYS = [
-    "season", "gameweek", "fixture", "kickoff_time", "id", "stable_player_id",
+    "season", "gameweek", "fixture", "kickoff_time", "stable_player_id",
     "first_name", "second_name", "web_name", "position_id", "opponent_team", "was_home",
     "team_h_score", "team_a_score",
 ]

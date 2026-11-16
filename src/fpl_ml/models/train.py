@@ -6,7 +6,7 @@ from fpl_ml.models.train_baseline import train_points_model
 def main() -> dict[str, object]:
     """Train and evaluate the current models using one shared time split."""
     train_df, test_df = load_and_split_data(
-        feature_file_path=FEATURES_DIR / "features_master.csv",
+        feature_file_path=FEATURES_DIR / "features_master.parquet",
     )
 
     train_seasons = sorted(train_df["season"].dropna().unique().tolist())

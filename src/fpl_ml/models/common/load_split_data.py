@@ -12,7 +12,7 @@ def load_and_split_data(
     Returns full DataFrames and each model choose its own feature columns and target
     while sharing the same train and test rows.
     """
-    df = pd.read_csv(feature_file_path)
+    df = pd.read_parquet(feature_file_path)
     if "season_start" not in df.columns:
         raise ValueError("Feature data must contain a 'season_start' column")
 

@@ -43,9 +43,6 @@ group. All are known before kickoff.
 | `minutes_per_fixture_10` | Minutes per fixture, last 10 player-GWs | yes | NaN (first player-GW) |
 | `season_minutes_per_fixture` | Minutes per fixture so far this season | no | NaN (first player-GW of the season) |
 
-"Started" uses `starts_proxy` (minutes ≥ 46), because FPL's own `starts`
-column is missing before 2022-23 GW16. The proxy matches `starts` on 98.6 %
-of the rows where both exist.
 
 The rolling features are 0-filled when there is no history; a
 `rolling_fixture_count_n` of 0 marks those rows. Keeping NaN instead made no

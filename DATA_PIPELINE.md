@@ -127,15 +127,9 @@ every season, and 99.98–100% to Understat from 2017-18.
 
 ## Player identity across seasons
 
-FPL gives each player two ids:
+`stable_player_id` (FPL's `code`) stays the same across seasons and is what history is grouped by.
 
-- `id` is season-local: the same player has a different `id` each season.
-- `stable_player_id` (FPL's `code`) stays the same across seasons and is what
-  history is grouped by.
-
-In 2016-17 to 2018-19 the release holds the season-local id in `id_y`, a
-leftover of an old ingest merge; `merge.py` copies it into `id`. `position_id`
-is FPL's position (1 GK, 2 DEF, 3 MID, 4 FWD), which decides scoring;
+`position_id` is FPL's position (1 GK, 2 DEF, 3 MID, 4 FWD), which decides scoring.
 `whoscored_position` is where the player actually lined up.
 
 Rolling history is grouped by `stable_player_id`, so a returning player's
@@ -144,22 +138,24 @@ use that player's previous-season fixtures. This is valid historical
 information, though it may be less representative after a long break, transfer,
 or role change.
 
-## Cleaning: untracked stats and the starts proxy
+## Fixture outcomes
 
-FPL only records `expected_goals`, `expected_assists`,
-`expected_goal_involvements`, `expected_goals_conceded` and `starts` from
-2022-23 GW16 onwards. Earlier seasons hold NaN, but 2022-23 GW1–15 hold 0 for
-every player. `mask_untracked_stats()` in `features/cleaning.py` sets those
-GW1–15 values to NaN so a placeholder zero is never read as "no xG" or "did not
-start". This fix belongs in `fpl-data` and can be removed here once a release
-includes it.
+`add_targets()` in `features/targets.py` adds what happened to the player in
+each fixture.
 
-Because real `starts` is missing for most of the history,
-`add_playing_columns()` derives `starts_proxy = minutes >= 46` for every row. It
-matches FPL's `starts` on 98.6% of the rows where that column exists.
-WhoScored's `started` covers every season and may replace the proxy. The same
-function adds `appearance`, `appearance_class` (0, 1–59 or 60+ minutes) and
-`played_60_min`.
+| Column | Meaning |
+| --- | --- |
+| `appearance` | Played any minutes (1 FPL point) |
+| `played_60_min` | Played 60+ minutes (2 FPL points) |
+| `appearance_class` | 0 minutes, 1–59 or 60+: the appearance model's target |
+| `whoscored_started` | In the starting line-up (filled, see below) |
+
+Starts come from WhoScored's line-up, which covers every season. FPL's own
+`starts` only exists from 2022-23 GW16, and where both exist they agree on 100%
+of rows. `add_targets()` fills `whoscored_started` in place where WhoScored has
+no row (249 rows, mostly its 4 missing games): a player with 46+ minutes counts
+as having started. So from this step on the column isn't purely WhoScored's;
+`player_data.parquet` still holds NaN there.
 
 ## Fixture and player-gameweek rows
 

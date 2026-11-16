@@ -25,7 +25,7 @@ def make_fixtures():
             season=f"{season_start}-{(season_start + 1) % 100:02d}",
             season_start=season_start,
             appearance=(fixtures["minutes"] > 0).astype(int),
-            starts_proxy=(fixtures["minutes"] >= 46).astype(int),
+            whoscored_started=(fixtures["minutes"] >= 46).astype(int),
             played_60_min=(fixtures["minutes"] >= 60).astype(int),
             total_points=0,
             yellow_cards=0,

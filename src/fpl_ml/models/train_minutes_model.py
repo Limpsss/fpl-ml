@@ -64,7 +64,7 @@ def make_hgb(params: dict) -> HistGradientBoostingRegressor:
 
 def load_cv_data() -> pd.DataFrame:
     """Every season before the test season."""
-    df = pd.read_csv(FEATURES_DIR / "features_master.csv", low_memory=False)
+    df = pd.read_parquet(FEATURES_DIR / "features_master.parquet")
     return df[df["season_start"] < TEST_SEASON_START]
 
 
@@ -139,7 +139,7 @@ def test(force: bool = False) -> None:
         )
 
     train_df, test_df = load_and_split_data(
-        feature_file_path=FEATURES_DIR / "features_master.csv",
+        feature_file_path=FEATURES_DIR / "features_master.parquet",
         test_season_start=TEST_SEASON_START,
     )
     feature_cols = experiment.feature_cols

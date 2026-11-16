@@ -60,7 +60,7 @@ def train_points_model(
 def main() -> None:
     """Allow this model to be run on its own during experimentation."""
     train_df, test_df = load_and_split_data(
-        feature_file_path=FEATURES_DIR / "features_master.csv",
+        feature_file_path=FEATURES_DIR / "features_master.parquet",
     )
     train_points_model(train_df, test_df)
 

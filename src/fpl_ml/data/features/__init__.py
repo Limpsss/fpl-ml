@@ -1,6 +1,6 @@
 import pandas as pd
 from fpl_ml.config import PROCESSED_DIR, FEATURES_DIR
-from fpl_ml.data.features.cleaning import clean_fixtures
+from fpl_ml.data.features.targets import add_targets
 from fpl_ml.data.features.history import GROUP_COLUMNS, build_player_gameweeks
 from fpl_ml.data.features.playing_time import playing_time_features
 from fpl_ml.data.features.discipline import discipline_features
@@ -22,7 +22,7 @@ FEATURE_GROUPS = [
 
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
     """Raw fixture rows -> fixture rows with all features. No file I/O."""
-    fixtures = clean_fixtures(df)
+    fixtures = add_targets(df)
     player_gw = build_player_gameweeks(fixtures)
     features = pd.concat([group(player_gw) for group in FEATURE_GROUPS], axis=1)
     return join_to_fixtures(fixtures, player_gw[GROUP_COLUMNS], features)
@@ -55,7 +55,7 @@ def features_main() -> None:
     df = pd.read_parquet(PROCESSED_DIR / "player_data.parquet")
     df = build_features(df)
 
-    output_path = FEATURES_DIR / "features_master.csv"
+    output_path = FEATURES_DIR / "features_master.parquet"
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(output_path, index=False)
+    df.to_parquet(output_path, index=False)
     print(f"Saved master feature dataset to {output_path}")

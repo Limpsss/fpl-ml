@@ -7,17 +7,9 @@ import hashlib
 import json
 import subprocess
 
-import pandas as pd
-
 from fpl_ml.config import DATA_RELEASE, DATA_REPO, RAW_DIR
 
 SUPPORTED_SCHEMA_VERSIONS = {1}
-
-
-def load_table(name: str, release: str = DATA_RELEASE) -> pd.DataFrame:
-    """e.g. load_table("fpl_player_match")"""
-    return pd.read_parquet(RAW_DIR / release / f"{name}.parquet")
-
 
 def verify(release: str = DATA_RELEASE) -> None:
     target = RAW_DIR / release
@@ -39,7 +31,3 @@ def download(release: str = DATA_RELEASE) -> None:
         subprocess.run(["gh", "release", "download", release, "--repo", DATA_REPO, "--dir", str(target)],
                        check=True)
     verify(release)
-
-
-if __name__ == "__main__":
-    download()

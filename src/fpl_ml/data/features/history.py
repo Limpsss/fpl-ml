@@ -12,7 +12,7 @@ PLAYER_GW_AGGREGATIONS = {
     "gameweek_minutes":           ("minutes", "sum"),
     "gameweek_played_60_min":     ("played_60_min", "sum"),
     "gameweek_appearances":       ("appearance", "sum"),
-    "gameweek_starts":            ("starts_proxy", "sum"),
+    "gameweek_starts":            ("whoscored_started", "sum"),
     "gameweek_points":            ("total_points", "sum"),
     "gameweek_yellows":           ("yellow_cards", "sum"),
     "gameweek_reds":              ("red_cards", "sum"),

@@ -1,7 +1,7 @@
 import pandas as pd
 
 
-META_COLUMNS = ["season", "gameweek", "id", "stable_player_id", "web_name", "team", "position_id"]
+META_COLUMNS = ["season", "gameweek", "stable_player_id", "web_name", "team", "position_id"]
 TARGET_DIRECT_POINTS = "total_points"
 
 
