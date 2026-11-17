@@ -1,5 +1,5 @@
 import pandas as pd
-from fpl_ml.data.features.history import lag, lagged_rolling_sum, lagged_season_sum
+from fpl_ml.data.features.history import gw, lag, lagged_rolling_sum, lagged_season_sum
 
 # Premier League yellow-card bans:
 # Five by match 19 produce a one-match ban, 
@@ -16,9 +16,9 @@ YELLOW_BAN_RULES = [
 def discipline_features(player_gw: pd.DataFrame) -> pd.DataFrame:
     """Yellow and red card features. All from previous player-GWs."""
     columns = {}    
-    columns["red_last_gw"] = lag(player_gw, "gameweek_reds").fillna(0).astype(int)
-    columns["reds_last_3"] = lagged_rolling_sum(player_gw, "gameweek_reds", 3).fillna(0)
-    columns["season_yellows"] = lagged_season_sum(player_gw, "gameweek_yellows").fillna(0)
+    columns["red_last_gw"] = lag(player_gw, gw("red_cards")).fillna(0).astype(int)
+    columns["reds_last_3"] = lagged_rolling_sum(player_gw, gw("red_cards"), 3).fillna(0)
+    columns["season_yellows"] = lagged_season_sum(player_gw, gw("yellow_cards")).fillna(0)
     columns["yellow_ban"] = yellow_ban(player_gw)
 
     return pd.DataFrame(columns, index=player_gw.index)
@@ -32,7 +32,7 @@ def yellow_ban(player_gameweek: pd.DataFrame) -> pd.Series:
     and in double GWs it flags the whole GW. Live, FPL's `status` is the authority.
     """
     season = [player_gameweek["stable_player_id"], player_gameweek["season_start"]]
-    yellows_including_this_gw = player_gameweek.groupby(season)["gameweek_yellows"].cumsum()
+    yellows_including_this_gw = player_gameweek.groupby(season)[gw("yellow_cards")].cumsum()
 
     def yellows_as_of(n):
         """Season yellow total as of n player-GWs ago (0 before the season started)."""

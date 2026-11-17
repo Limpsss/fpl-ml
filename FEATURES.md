@@ -86,13 +86,14 @@ assists, shots, big chances) to be added.
 
 | Feature | Description | Crosses seasons | Missing value |
 | --- | --- | --- | --- |
-| `rolling_xG_per90_{3,5}` | xG per 90, last 3/5 player-GWs | yes | NaN (no xG-tracked GW in the window); 0 if tracked but no minutes |
-| `rolling_xA_per90_{3,5}` | xA per 90, last 3/5 player-GWs | yes | NaN (no xG-tracked GW in the window); 0 if tracked but no minutes |
+| `rolling_xG_per90_{3,5}` | Understat xG per 90, last 3/5 player-GWs | yes | NaN (no Understat-covered GW in the window); 0 if covered but no minutes |
+| `rolling_xA_per90_{3,5}` | Understat xA per 90, last 3/5 player-GWs | yes | NaN (no Understat-covered GW in the window); 0 if covered but no minutes |
 
-xG and xA are only recorded from 2022-23 GW16, so the rates divide by the
-minutes played in xG-tracked fixtures only. A window that spans the start of
-tracking is then not diluted by untracked minutes. Every row before 2022-23
-GW17 is NaN.
+xG and xA come from Understat, which covers 2017-18 on. The rates divide by
+minutes played in games Understat covered (`gameweek_understat_minutes`), so a
+window that reaches back into 2016-17 is not diluted. All of 2016-17 is NaN.
+Understat xG is not yet rescaled per season, although its level drifts upward
+(see DATA_PIPELINE.md).
 
 ### Points — `points.py`
 

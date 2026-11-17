@@ -69,9 +69,8 @@ The rules behind it:
   24–37% more assists than Opta, but FPL points are the target.
 - **One source per stat across all seasons.** FPL's Opta xG and `starts`
   (both from 2022-23) are kept only to check the other sources against. The
-  model is meant to use Understat xG and WhoScored `started`, which cover the
-  full history. The rolling xG/xA features still read FPL's
-  `expected_goals`/`expected_assists` and should switch to Understat.
+  model uses Understat xG and WhoScored `started`, which cover the full
+  history.
 - **Shots come from WhoScored.** It agrees with Understat on 99%+ of
   player-matches, covers every season, and splits shots further (on target,
   blocked, in box, six-yard box, headed, big chances).
@@ -166,20 +165,40 @@ number of fixtures that player had in that GW.
 `build_player_gameweeks()` in `features/history.py` groups by:
 
 ```text
-stable_player_id, season, gameweek
+stable_player_id, season_start, gameweek
 ```
 
-and builds one row per player-GW. Outcomes are summed (`gameweek_minutes`,
-`gameweek_points`, `gameweek_appearances`, `gameweek_starts`, cards, …) and
-market columns take the GW's value (`gameweek_value`, `gameweek_selected`,
-transfers). `gameweek_fixture_count` keeps the number of fixtures, so a double
-GW is one history row that still counts as two fixtures. Columns are named
-`gameweek_*` so they can't be confused with fixture-level columns of the same
-name: a double GW can have 180 `gameweek_minutes`.
+and builds one row per player-GW. Every fixture column becomes
+`gameweek_<column>` by one of two rules, set by two lists in `history.py`:
 
-xG and xA are summed with `min_count=1`, so a GW where xG wasn't recorded stays
-NaN instead of becoming 0. `gameweek_xG_minutes` holds the minutes played in
-fixtures where xG was recorded, the denominator for per-90 rates.
+| List | Rule | Columns |
+| --- | --- | --- |
+| `FIRST` | The value going into the GW | Price, ownership and transfers (`column_map.FPL_MARKET`) |
+| `SUMS` | Summed with `min_count=1` | FPL scoring stats, the fixture outcomes from `add_targets()`, every WhoScored and Understat stat in `column_map.py`, and the per-source minutes |
+
+`gameweek_fixture_count` keeps the number of fixtures, so a double GW is one
+history row that still counts as two fixtures. The `gameweek_` prefix keeps
+these apart from fixture-level columns of the same name: a double GW can have
+180 `gameweek_minutes`. A stat added to `column_map.py` is aggregated without
+any change here.
+
+Every sum uses `min_count=1`, so a GW where every value is NaN stays NaN
+instead of becoming 0. That keeps the merge's rule: NaN means "not measured"
+(a game the source didn't cover, or `defensive_contribution` before 2025-26),
+while a real 0 means nothing happened. FPL columns have no NaN, so for them it
+changes nothing.
+
+`whoscored_minutes` and `understat_minutes` hold the minutes played in games
+that source covered, built from `whoscored_game_id` and `understat_match_id`.
+They are the denominators for that source's per-90 rates, so a game the source
+lacks, including one half of a double GW, doesn't dilute them.
+
+`PLAYER_GW_COLUMNS` lists every column the table gets besides the group keys.
+Print it with `python -m fpl_ml.data.features.history`. Feature modules name
+columns through `gw()`: `gw("total_points")` gives `"gameweek_total_points"`,
+and a column that isn't aggregated raises an error saying which list to add it
+to. A test checks the built table's columns equal
+`GROUP_COLUMNS + PLAYER_GW_COLUMNS`.
 
 The fixture rows themselves are kept for modelling; features are computed on
 the player-GW table and joined back.
@@ -206,11 +225,11 @@ Rates sum both the outcome and the exposure over the window before dividing,
 so a past double GW contributes two fixtures (and its total minutes) rather
 than making a two-match total look like a single-match rate.
 
-The xG/xA per-90 rates only use gameweeks where xG was recorded: the rolling
-sums skip NaN, and the denominator is minutes from tracked fixtures, so a
-window that spans the start of tracking is not diluted by untracked minutes.
-When no gameweek in the window has xG data (every row before 2022-23 GW17),
-the feature is NaN rather than 0.
+The xG/xA per-90 rates use Understat and divide by `gameweek_understat_minutes`:
+the rolling sums skip NaN, and the denominator only counts minutes in games
+Understat covered, so a window that reaches back into 2016-17 is not diluted.
+When no gameweek in the window has Understat data (all of 2016-17), the
+feature is NaN rather than 0. Understat xG is not rescaled per season yet.
 
 Market features are the exception to the shift: price, ownership and transfers
 in row *t* are the values going into GW *t*, all known at its deadline. Only

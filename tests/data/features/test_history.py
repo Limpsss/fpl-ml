@@ -3,7 +3,10 @@ import pandas as pd
 import pytest
 
 from fpl_ml.data.features.history import (
+    GROUP_COLUMNS,
+    PLAYER_GW_COLUMNS,
     build_player_gameweeks,
+    gw,
     lag,
     lag_within_season,
     lagged_rolling_sum,
@@ -128,9 +131,9 @@ def test_rolling_sum_skips_missing_values_but_keeps_all_missing_windows_missing(
     player_gws = pd.DataFrame({
         "stable_player_id": 1,
         "season_start": 2024,
-        "gameweek_xG": [NAN, NAN, 1.0, NAN, 2.0],
+        "gameweek_understat_xg": [NAN, NAN, 1.0, NAN, 2.0],
     })
-    assert_values(lagged_rolling_sum(player_gws, "gameweek_xG", 3), [NAN, NAN, NAN, 1, 1], player_gws)
+    assert_values(lagged_rolling_sum(player_gws, "gameweek_understat_xg", 3), [NAN, NAN, NAN, 1, 1], player_gws)
 
 
 def test_rolling_sum_keeps_the_index_of_its_input(player_gws):
@@ -209,3 +212,12 @@ def test_does_not_modify_input(player_gws, helper):
     before = player_gws.copy()
     helper(player_gws)
     pd.testing.assert_frame_equal(player_gws, before)
+
+def test_player_gw_columns_lists_exactly_what_is_built(player_gws):
+    assert player_gws.columns.tolist() == GROUP_COLUMNS + PLAYER_GW_COLUMNS
+
+
+def test_gw_names_an_aggregated_column_and_rejects_others():
+    assert gw("total_points") == "gameweek_total_points"
+    with pytest.raises(KeyError, match="isn't aggregated"):
+        gw("total_point")

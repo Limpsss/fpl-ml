@@ -13,13 +13,13 @@ def season() -> pd.DataFrame:
         "stable_player_id": 1,
         "season_start": 2024,
         "gameweek": range(1, 39),
-        "gameweek_yellows": 0,
+        "gameweek_yellow_cards": 0,
     })
 
 
 def add_yellows(player_gws: pd.DataFrame, yellow_gws) -> pd.DataFrame:
     """Copy with yellows in the given GWs. List a GW twice for two yellows."""
-    return player_gws.assign(gameweek_yellows=player_gws["gameweek"].map(Counter(yellow_gws)))
+    return player_gws.assign(gameweek_yellow_cards=player_gws["gameweek"].map(Counter(yellow_gws)))
 
 
 def banned_gameweeks(player_gws: pd.DataFrame) -> list[int]:

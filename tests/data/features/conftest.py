@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fpl_ml.data.features.history import build_player_gameweeks
+from fpl_ml.data.features.history import build_player_gameweeks, required_columns
 
 
 @pytest.fixture
@@ -19,8 +19,12 @@ def make_fixtures():
             for gameweek, fixture_minutes in minutes_by_gw.items()
             for minutes in fixture_minutes
         ])
-        # Every column build_player_gameweeks needs; only the minutes vary
-        return fixtures.assign(
+        # Every column build_player_gameweeks needs starts at 0; only the minutes vary.
+        # Game ids are set, so both sources count as having covered every game.
+        every_required_column = {column: 0 for column in required_columns() if column not in fixtures}
+        return fixtures.assign(**every_required_column).assign(
+            whoscored_game_id=1,
+            understat_match_id=1,
             stable_player_id=player_id,
             season=f"{season_start}-{(season_start + 1) % 100:02d}",
             season_start=season_start,
@@ -35,8 +39,6 @@ def make_fixtures():
             transfers_in=0,
             transfers_out=0,
             transfers_balance=0,
-            expected_goals=0.0,
-            expected_assists=0.0,
         )
     return _make
 

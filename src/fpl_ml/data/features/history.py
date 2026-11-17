@@ -1,45 +1,46 @@
+"""The player-gameweek table every lagged feature is built from, and the helpers that lag it.
+
+Each fixture column is aggregated to `gameweek_<column>`. List what exists with
+`python -m fpl_ml.data.features.history`, and refer to a column with gw("<fixture column>")
+so a name that isn't aggregated fails with a clear message.
+"""
+
 import pandas as pd
+from fpl_ml.data import column_map as cm
 
 
-GROUP_COLUMNS = ["stable_player_id", "season", "gameweek"]
+GROUP_COLUMNS = ["stable_player_id", "season_start", "gameweek"]
+PREFIX = "gameweek_"
 
-# Aggregated columns are named gameweek_* so they can't be confused with fixture-level
-# columns of the same name (a double GW can have 180 gameweek_minutes).
-PLAYER_GW_AGGREGATIONS = {
-    # output column:             (fixture column, how)
-    "season_start":               ("season_start", "first"),
-    "gameweek_fixture_count":     ("minutes", "size"),
-    "gameweek_minutes":           ("minutes", "sum"),
-    "gameweek_played_60_min":     ("played_60_min", "sum"),
-    "gameweek_appearances":       ("appearance", "sum"),
-    "gameweek_starts":            ("whoscored_started", "sum"),
-    "gameweek_points":            ("total_points", "sum"),
-    "gameweek_yellows":           ("yellow_cards", "sum"),
-    "gameweek_reds":              ("red_cards", "sum"),
-    "gameweek_value":             ("value", "first"),
-    "gameweek_selected":          ("selected", "first"),
-    "gameweek_transfers_in":      ("transfers_in", "first"),
-    "gameweek_transfers_out":     ("transfers_out", "first"),
-    "gameweek_transfers_balance": ("transfers_balance", "first"),
-}
-# Summed with min_count=1 so a GW where the stat wasn't recorded stays NaN instead of 0
-PLAYER_GW_NAN_AWARE_SUMS = {
-    # output column:      fixture column
-    "gameweek_xG":         "expected_goals",
-    "gameweek_xA":         "expected_assists",
-    "gameweek_xG_minutes": "xG_minutes",
-}
-# Built inside aggregate_player_gameweeks
-DERIVED_COLUMNS = {"xG_minutes"}
+SOURCE_GAME_IDS = {"whoscored_minutes": "whoscored_game_id", "understat_minutes": "understat_match_id"}
+
+# How each fixture column becomes one player-GW value
+FIRST = cm.FPL_MARKET  # price, ownership and transfers going into the GW
+# Summed with min_count=1: a GW where every value is NaN stays NaN, not 0
+SUMS = (
+    cm.FPL_SCORING
+    + ["appearance", "played_60_min", "whoscored_started"]  # from targets.add_targets
+    + [f"whoscored_{column}" for column in cm.WHOSCORED_SHOOTING + cm.WHOSCORED_CREATING
+       + cm.WHOSCORED_DEFENDING + cm.WHOSCORED_SET_PIECES + cm.WHOSCORED_INVOLVEMENT]
+    + [f"understat_{column}" for column in cm.UNDERSTAT_PLAYER]
+    + list(SOURCE_GAME_IDS)
+)
+# Every column build_player_gameweeks produces besides GROUP_COLUMNS
+PLAYER_GW_COLUMNS = [PREFIX + column for column in FIRST + SUMS] + [PREFIX + "fixture_count"]
+
+
+def gw(column: str) -> str:
+    """Player-GW name of a fixture column: gw("total_points") -> "gameweek_total_points"."""
+    name = PREFIX + column
+    if name not in PLAYER_GW_COLUMNS:
+        raise KeyError(f"{column!r} isn't aggregated per player-GW; add it to FIRST or SUMS in history.py")
+    return name
 
 
 def required_columns() -> list[str]:
-    columns = (
-        GROUP_COLUMNS
-        + [column for column, _ in PLAYER_GW_AGGREGATIONS.values()]
-        + [column for column in PLAYER_GW_NAN_AWARE_SUMS.values() if column not in DERIVED_COLUMNS]
-    )
-    return list(dict.fromkeys(columns))
+    """Fixture columns build_player_gameweeks needs (the source minutes are built from the game ids)."""
+    inputs = GROUP_COLUMNS + FIRST + [column for column in SUMS if column not in SOURCE_GAME_IDS]
+    return inputs + list(SOURCE_GAME_IDS.values())
 
 
 def build_player_gameweeks(df: pd.DataFrame) -> pd.DataFrame:
@@ -54,26 +55,23 @@ def build_player_gameweeks(df: pd.DataFrame) -> pd.DataFrame:
             f"{missing_columns}"
         )
 
-    # Minutes played in fixtures where xG/xA were recorded: the per-90 denominator
-    df = df.assign(xG_minutes=df["minutes"].where(df["expected_goals"].notna()))
+    df = df.assign(**{
+        minutes_column: df["minutes"].where(df[game_id].notna())
+        for minutes_column, game_id in SOURCE_GAME_IDS.items()
+    })
     grouped = df.groupby(GROUP_COLUMNS, sort=False)
+    player_gameweeks = pd.concat([
+        grouped[FIRST].first(),
+        grouped[SUMS].sum(min_count=1),
+        grouped.size().rename("fixture_count"),
+    ], axis=1).add_prefix(PREFIX)
 
-    player_gameweeks = grouped.agg(**PLAYER_GW_AGGREGATIONS)
-    # sum turns an all-NaN gameweek into 0, min_count=1 keeps it NaN
-    nan_aware_sums = (
-        grouped[list(PLAYER_GW_NAN_AWARE_SUMS.values())]
-        .sum(min_count=1)
-        # rename example: 'expected_goals' -> 'gameweek_xG'
-        .rename(columns={source: output for output, source in PLAYER_GW_NAN_AWARE_SUMS.items()})
+    return (
+        player_gameweeks
+            .reset_index()
+            .sort_values(GROUP_COLUMNS)
+            .reset_index(drop=True)
     )
-    player_gameweeks = (
-        player_gameweeks.join(nan_aware_sums)
-        .reset_index()
-        .sort_values(["stable_player_id", "season_start", "gameweek"])
-        .reset_index(drop=True)
-    )
-
-    return player_gameweeks
 
 
 def lag(player_gw: pd.DataFrame, column: str) -> pd.Series:
@@ -110,3 +108,9 @@ def lagged_season_sum(player_gw: pd.DataFrame, column: str) -> pd.Series:
 
 def per_fixture(total: pd.Series, fixtures: pd.Series) -> pd.Series:
     return total / fixtures.where(fixtures > 0)
+
+
+# every column build_player_gameweeks produces plus the group keys
+if __name__ == "__main__":
+    print("Player-GW columns (use gw('<fixture column>') in feature modules):")
+    print("\n".join(PLAYER_GW_COLUMNS))
