@@ -1,7 +1,7 @@
 """Merges the fpl-data release into one table: one row per FPL player-fixture.
 
 FPL is the base, so every FPL row is kept, including the ones with 0 minutes. Each
-source is joined through the release's id maps, never by name:
+source is joined through the release's id maps:
 
     FPL row --(season, fixture)--> game_id_map --> whoscored_game_id, understat_match_id
             --(stable_player_id)--> player_id_map --> whoscored_player_id, understat_player_id
