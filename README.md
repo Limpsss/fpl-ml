@@ -1,6 +1,6 @@
 # fpl-ml
 
-A machine-learning project for predicting Fantasy Premier League (FPL) player
+A machine learning project for predicting Fantasy Premier League (FPL) player
 points. The project is designed to combine football-specific predictions such as
 minutes, goals, assists, and clean sheets into an expected-points estimate.
 
