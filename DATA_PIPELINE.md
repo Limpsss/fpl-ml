@@ -1,6 +1,6 @@
 # Data Pipeline
 
-How the data gets from the `fpl-data` releases to `features_master.csv`: where
+How the data gets from the `fpl-data` releases to `features_master.parquet`: where
 each column comes from, how the sources are merged, and how player history is
 turned into features without leaking the target gameweek. The features
 themselves are listed in `FEATURES.md`.
@@ -21,7 +21,7 @@ data/processed/player_data.parquet: one row per FPL player-fixture
 features/: clean, aggregate to player-gameweek, build lagged features,
            join them back to fixture rows
         ↓
-data/features/features_master.csv: one row per player-fixture with pre-GW features
+data/features/features_master.parquet: one row per player-fixture with pre-GW features
 ```
 
 `scripts/generate_data.py` runs the three steps in order. Every table stays at
@@ -30,9 +30,8 @@ data/features/features_master.csv: one row per player-fixture with pre-GW featur
 
 ## Data releases
 
-Scraping, cleaning each source and linking ids across sources happen in the
-separate `fpl-data` repo. It publishes each build as a GitHub release named
-after the last gameweek it contains (`<season>-gw<NN>`). A release holds:
+Scraping, cleaning each source, linking ids across sources and release happen in a seperate private repo.
+A release holds:
 
 | File | Rows |
 | --- | --- |
@@ -60,8 +59,8 @@ FPL columns keep their names; the others get a `whoscored_`, `understat_` or
 | Source | Takes | Seasons |
 | --- | --- | --- |
 | FPL | Everything that scores points: minutes, goals, assists, clean sheets, goals conceded, saves, cards, own goals, penalties saved/missed, bonus, BPS, `defensive_contribution`; plus price, ownership and transfers | All |
-| WhoScored | Shots and their breakdown, defending (tackles, interceptions, clearances, blocks, recoveries, CBIT/CBIRT), chance creation, set-piece duties, touches and passing, started, on-pitch position, rating | All; 4 games missing |
-| Understat | Player xG, xA, xG chain, xG buildup and xG by situation; team xG/xGA, xPts, deep completions, PPDA | 2017-18 on |
+| WhoScored | Shots and their breakdown, defending (tackles, interceptions, clearances, blocks, recoveries, CBIT/CBIRT), chance creation, set-piece duties, touches and passing, started, on-pitch position, rating | All, 4 games missing |
+| Understat | Player xG, xA, xG chain, xG buildup and xG by situation, team xG/xGA, xPts, deep completions, PPDA | 2017-18 on |
 
 The rules behind it:
 
@@ -74,7 +73,7 @@ The rules behind it:
 - **Shots come from WhoScored.** It agrees with Understat on 99%+ of
   player-matches, covers every season, and splits shots further (on target,
   blocked, in box, six-yard box, headed, big chances).
-- **Rescale Understat xG within each season.** Its level rises against goals
+- **Understat xG needs rescaling within each season (planned).** Its level rises against goals
   season by season: non-penalty goals/npxG falls from 0.98 (2017-18) to 0.83
   (2025-26), while Opta's xG stays close to goals. In 2025-26 Understat totals
   1,184 xG against Opta's 1,068 and 1,005 goals. `column_map.SCALE_PER_SEASON`
@@ -229,7 +228,8 @@ The xG/xA per-90 rates use Understat and divide by `gameweek_understat_minutes`:
 the rolling sums skip NaN, and the denominator only counts minutes in games
 Understat covered, so a window that reaches back into 2016-17 is not diluted.
 When no gameweek in the window has Understat data (all of 2016-17), the
-feature is NaN rather than 0. Understat xG is not rescaled per season yet.
+feature is NaN rather than 0. The per-season rescaling of Understat xG
+described above is planned but not yet applied.
 
 Market features are the exception to the shift: price, ownership and transfers
 in row *t* are the values going into GW *t*, all known at its deadline. Only
@@ -241,17 +241,7 @@ in row *t* are the values going into GW *t*, all known at its deadline. Only
   for it. Rolling windows skip blank GWs. Consequently, "previous 3" means the
   previous 3 player-GWs with fixture data, not necessarily 3 consecutive
   calendar GWs.
-- `min_periods=1` allows a rolling rate to use whatever prior history exists;
-  early windows do not wait until they contain 3 or 5 records.
-- When a player has no prior fixture history, most rolling features are filled
-  with zero, and `rolling_fixture_count_n = 0` marks that there was no history.
-  The xG/xA rates, last-GW, 10-GW and season-to-date rates stay NaN instead.
-  Each feature's missing value is listed in `FEATURES.md`.
-- For a returning player, prior-season history is used. For a player with no
-  history in the dataset, there is not yet a position/team prior or other
-  fallback implemented.
-- 2016-17 has no Understat data. It is still useful as history, so 2017-18 GW1
-  isn't a cold start for every player, but its Understat-based features are NaN.
+- `min_periods=1` allows a rolling rate to use whatever prior history exists.
 - A player with no fixture in a target GW has no fixture prediction row; their
   gameweek total should be zero when fixture predictions are aggregated for
   transfer decisions.
@@ -259,20 +249,7 @@ in row *t* are the values going into GW *t*, all known at its deadline. Only
 ## Leakage and evaluation notes
 
 - History features are shifted before being joined to fixture rows, preventing
-  outcomes from the target GW—including the first fixture of a double GW—from
-  entering features for another fixture in that same GW.
+  outcomes from the target GW (including the first fixture of a double GW)
 - Same-game columns from WhoScored and Understat (shots, xG, rating, started …)
   describe the fixture being predicted. They are inputs for history features
   only and must never be model features as they are.
-- `was_home` is known before the fixture. The current baseline feature list
-  uses it alongside lagged historical rates, not same-fixture result columns.
-- Rescaling Understat xG by a season's own goal total would use results from
-  later in that season. In backtests, use the previous season's factor or a
-  running one.
-- A season-based holdout can still use actual earlier GWs from the held-out
-  season for later predictions if the evaluation simulates updating features
-  before each GW deadline. It should not be interpreted as predicting the
-  entire season at once without observing intervening results.
-- The baseline currently reports fixture-row MSE. Since transfer decisions
-  use player-GW totals, also aggregate fixture predictions and actual points by
-  player, season, and gameweek when evaluating gameweek-level performance.

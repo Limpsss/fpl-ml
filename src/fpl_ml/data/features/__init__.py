@@ -5,7 +5,6 @@ from fpl_ml.data.features.history import GROUP_COLUMNS, build_player_gameweeks
 from fpl_ml.data.features.playing_time import playing_time_features
 from fpl_ml.data.features.discipline import discipline_features
 from fpl_ml.data.features.market import market_features
-from fpl_ml.data.features.playing_time import playing_time_features
 from fpl_ml.data.features.attacking import attacking_features
 from fpl_ml.data.features.points import points_features
 

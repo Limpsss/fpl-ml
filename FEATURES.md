@@ -22,7 +22,7 @@ Terms used below:
 
 ### Raw columns
 
-Columns from `player_data.csv` that are used as they are, without a feature
+Columns from `player_data.parquet` that are used as they are, without a feature
 group. All are known before kickoff.
 
 | Feature | About | Description | Missing value |
@@ -46,8 +46,8 @@ group. All are known before kickoff.
 
 The rolling features are 0-filled when there is no history; a
 `rolling_fixture_count_n` of 0 marks those rows. Keeping NaN instead made no
-difference for HGB and was worse for the random forest (notebook
-`minutes_window_experiments.ipynb`, section F).
+difference for HGB and was worse for the random forest in the minutes-model
+experiments.
 
 ### Discipline — `discipline.py`
 
@@ -63,9 +63,8 @@ misses some bans after postponements and flags the whole GW in a double GW.
 
 ### Market — `market.py`
 
-Not shifted: each row holds the values going *into* this GW, which are known
-at its deadline. The notebook checked this with red cards: the sell-off of a
-red-carded player shows up one GW after the red card, not in the same GW.
+Each row holds the values going *into* this GW, which are known
+at its deadline.
 
 | Feature | Description | Missing value |
 | --- | --- | --- |
@@ -81,23 +80,38 @@ low-owned players don't get huge ratios.
 
 ### Attacking — `attacking.py`
 
-In progress: not yet in `FEATURE_GROUPS`. More attacking stats (goals,
-assists, shots, big chances) to be added.
+Rates are per 90 over the minutes of games the stat's source covered
+(`gameweek_understat_minutes` or `gameweek_whoscored_minutes`), so a window
+that reaches games a source has no data for is not diluted. Understat covers
+2017-18 on, so its rates are NaN for all of 2016-17; WhoScored covers every
+season. Every rate is NaN when no game in the window was covered, and 0 when
+covered but the player had no minutes.
 
 | Feature | Description | Crosses seasons | Missing value |
 | --- | --- | --- | --- |
-| `rolling_xG_per90_{3,5}` | Understat xG per 90, last 3/5 player-GWs | yes | NaN (no Understat-covered GW in the window); 0 if covered but no minutes |
-| `rolling_xA_per90_{3,5}` | Understat xA per 90, last 3/5 player-GWs | yes | NaN (no Understat-covered GW in the window); 0 if covered but no minutes |
+| `rolling_xG_per90_{3,5}` | Understat xG per 90, last 3/5 player-GWs | yes | NaN (no covered GW); 0 if covered but no minutes |
+| `rolling_xA_per90_{3,5}` | Understat xA per 90, last 3/5 player-GWs | yes | NaN (no covered GW); 0 if covered but no minutes |
+| `rolling_{npxg,headed_xg,set_piece_xg,xg_chain}_per90_38` | Understat stats per 90, last 38 player-GWs | yes | NaN (no covered GW); 0 if covered but no minutes |
+| `rolling_{shots,shots_in_box,box_touches,shots_in_six_yard_box,touches}_per90_38` | WhoScored stats per 90, last 38 player-GWs | yes | NaN (no covered GW); 0 if covered but no minutes |
+| `rolling_npxg_per90_10`, `rolling_box_touches_per90_10` | The same, last 10 player-GWs (ablation: does a short window add anything to the long one?) | yes | as above |
+| `rolling_understat_minutes_{38,10}` | Minutes in Understat-covered games, last 38/10 player-GWs: how much evidence the rates rest on | yes | NaN (no covered GW) |
+| `rolling_penalties_taken_38` | Penalties taken, last 38 player-GWs. A count, not a rate: taking penalties is a role, and per 90 it's noisy | yes | NaN (no covered GW) |
 
-xG and xA come from Understat, which covers 2017-18 on. The rates divide by
-minutes played in games Understat covered (`gameweek_understat_minutes`), so a
-window that reaches back into 2016-17 is not diluted. All of 2016-17 is NaN.
+The 38-GW window and the stats come from `goals_experiments.ipynb`: longer
+windows improved the shrunk-xG baseline up to about 38 player-GWs and then
+stayed flat. Rates are raw (not shrunk) since shrinkage toward a
+position prior has to be fitted on the training seasons. That belongs in the
+model, which gets the minutes columns for it. With very few covered minutes a
+rate can be extreme (one shot in one minute is 90 per 90).
+
 Understat xG is not yet rescaled per season, although its level drifts upward
-(see DATA_PIPELINE.md).
+against goals (see "Which source each column comes from" in DATA_PIPELINE.md;
+the affected columns are `SCALE_PER_SEASON` in `column_map.py`). A planned fix is share-of-team features (player npxG ÷ team
+npxG over the window), where league-wide drift cancels out.
 
 ### Points — `points.py`
 
-In progress: not yet in `FEATURE_GROUPS`.
+Built in the pipeline but not yet used by any model.
 
 | Feature | Description | Crosses seasons | Missing value |
 | --- | --- | --- | --- |
@@ -110,13 +124,17 @@ reason.
 
 | Feature | Model | Why |
 | --- | --- | --- |
-| `xP` (FPL expected points) | minutes | Leaks: it already drops in the GW of a red card, so some values were recorded after the match |
 | `minutes_std_5`, squad rank / share in position | minutes | No gain on their own |
 | GW number, rest days | minutes | Small gain alone, nothing on top of the other features |
 | Streaks, EWM minutes | minutes | Redundant once last-GW and long-history features are in |
 | Raw transfer counts, share of the GW's transfers | minutes | Nothing on top of `transfers_in_pct` |
 | Kickoff weekday / hour / midweek | minutes | No consistent gain |
 | `rolling_starts_per_fixture_{3,5}` | minutes, appearance | No CV gain (still built) |
+| `understat_xg`, `understat_open_play_xg`, `understat_penalty_xg`, `whoscored_big_chances`, `whoscored_big_chances_missed` | goals | Duplicates of `npxg` / `penalties_taken` (Spearman ρ ≥ 0.9); big chances also drift in labelling |
+| `whoscored_shots_on_target`, `_off_target`, `_blocked`, `whoscored_headed_shots`, `whoscored_dribbles_won` | goals | Parts or near-duplicates of `shots`, `headed_xg`, `dribbles_attempted` |
+| `whoscored_dribbles_attempted`, `understat_xg_buildup`, `whoscored_direct_free_kick_shots` | goals | Repeat well season to season but barely predict next season's goals but may still suit the xA model |
+| `goals_scored` history | goals | The target is xG, so past goals beyond xG can't reach the prediction |
+| Exponentially weighted xG (half-life 10–38 GWs) | goals | No better than a flat 38-GW window for the shrunk-xG baseline |
 | Share of fixtures with 60+ minutes, last 3/5 | appearance | No CV gain; built only in the notebook |
 | Sub-appearance rate (appeared, didn't start), last 3/5 | appearance | No CV gain; built only in the notebook |
 
@@ -125,10 +143,10 @@ reason.
 ### Minutes (expected minutes, regression)
 
 Target: fixture `minutes`, including zeros.
-Status: features chosen in `notebooks/minutes_window_experiments.ipynb`
-(section E), plus `position_id`, which helped in all 4 folds when tested
-later (CV RMSE −0.09). Listed in `get_playing_time_features()` in
-`models/feature_sets.py`. Trained and tuned by `models/train_playing_time.py`.
+Status: features chosen in the minutes-window experiments, plus
+`position_id`, which helped in all 4 folds when tested later (CV RMSE −0.09).
+Listed in `get_playing_time_features()` in `models/feature_sets.py`. Trained
+and tuned by `models/train_minutes_model.py`.
 
 | Group | Features |
 | --- | --- |
@@ -163,8 +181,9 @@ more on RMSE than on MAE.
 Target: appearance class from minutes (0 → 0, 1–59 → 1, 60+ → 2), which
 equals the appearance points. Expected appearance points (xAP) =
 P(class 1) + 2 · P(class 2).
-Status: experiment in `notebooks/appearance_classifier_experiments.ipynb`; not
-yet in a training script.
+Status: explored in `notebooks/appearance_classifier_experiments.ipynb`;
+trained and tuned by `models/train_appearance_model.py`, results in
+`reports/experiments/appearance/`.
 
 Features: the same 21 as the minutes model. Of the classifier-specific
 candidates only `position_id` helped (log loss −0.006, all 4 folds); it was
@@ -181,7 +200,14 @@ points between 10 % and 60 %).
 
 ### Expected goals
 
-Status: not started.
+Target: Understat xG per 90 on played fixtures (Poisson loss, sample weight
+minutes / 90), converted to goals afterwards with the position's training
+goals/xG ratio. Decided on goals deviance, with xG deviance as the less noisy
+second check.
+Status: experiment in `notebooks/goals_experiments.ipynb`. Candidate features
+are the `_38` / `_10` attacking features, `rolling_penalties_taken_38` and
+`position_id`. Baseline to beat: the player's xG per 90 over the last 20
+player-GWs, shrunk toward the position rate.
 
 ### Expected assists
 

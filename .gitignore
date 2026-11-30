@@ -16,3 +16,7 @@ __pycache__/
 # Environment variables
 .env
 *.egg-info
+
+# Local notes and editor settings
+notes.txt
+.vscode/
